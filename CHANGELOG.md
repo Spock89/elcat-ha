@@ -1,5 +1,9 @@
 # Změny
 
+## 0.1.1
+
+- Mapa v kartě: dlaždice OpenStreetMap se načítají (dřív je OSM blokoval).
+
 ## 0.1.0
 
 - Poslední SSTV obrázek, senzory dekodérů SSTV a APRS, poslední APRS stanice a jejich počet.

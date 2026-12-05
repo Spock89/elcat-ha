@@ -141,7 +141,7 @@ class ElcatCard extends HTMLElement {
     const L = window.L;
     if (!this._mapa) {
       this._mapa = L.map(r.getElementById("mapa"), { attributionControl: true });
-      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap" }).addTo(this._mapa);
+      L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 18, attribution: "© OpenStreetMap", referrerPolicy: "strict-origin-when-cross-origin" }).addTo(this._mapa);
       this._vrstva = L.layerGroup().addTo(this._mapa);
       const domov = [this._hass.config.latitude, this._hass.config.longitude];
       if (s.length) this._mapa.fitBounds([...s.map((x) => [x.lat, x.lon]), domov], { padding: [30, 30], maxZoom: 11 });
