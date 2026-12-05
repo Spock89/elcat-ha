@@ -18,7 +18,9 @@ jobs:
       - uses: hacs/action@main
         with:
           category: integration
-          ignore: brands
+          # Popis, štítky a licence jsou potřeba jen pro výchozí obchod HACS,
+          # ne pro vlastní repozitář.
+          ignore: brands description topics license
 
   testy:
     runs-on: ubuntu-latest
