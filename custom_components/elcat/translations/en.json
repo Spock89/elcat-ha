@@ -1,0 +1,107 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "ELCAT station",
+        "description": "Address of the ELCAT station on the Raspberry Pi (same as the station web page) and the station password.",
+        "data": {
+          "host": "Host",
+          "port": "Station web port",
+          "password": "Station password"
+        },
+        "data_description": {
+          "host": "E.g. dietpi.local or 192.168.1.50",
+          "port": "Usually 8073"
+        }
+      },
+      "reauth_confirm": {
+        "title": "New station password",
+        "description": "Station {host} rejected the password. Enter the current station password.",
+        "data": {
+          "password": "Station password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "The station does not respond. Check host and port.",
+      "invalid_auth": "Wrong station password.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "This station is already configured.",
+      "reauth_successful": "Password saved."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "ELCAT options",
+        "data": {
+          "na_mape": "Show APRS stations on the HA map",
+          "hodin": "Show stations heard within"
+        },
+        "data_description": {
+          "na_mape": "Stations appear as temporary points on the Map card (source elcat_aprs); no permanent entities are created.",
+          "hodin": "Stations not heard for longer disappear."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "dekoder_sstv": {
+        "name": "SSTV decoder",
+        "state": {
+          "posloucha": "Listening",
+          "spi": "Sleeping",
+          "vypnuto": "Off"
+        },
+        "state_attributes": {
+          "kanal": {
+            "name": "Channel"
+          },
+          "kmitocet_hz": {
+            "name": "Frequency"
+          },
+          "pravidla": {
+            "name": "Rules"
+          }
+        }
+      },
+      "dekoder_aprs": {
+        "name": "APRS decoder",
+        "state": {
+          "posloucha": "Listening",
+          "spi": "Sleeping",
+          "vypnuto": "Off"
+        },
+        "state_attributes": {
+          "kanal": {
+            "name": "Channel"
+          },
+          "kmitocet_hz": {
+            "name": "Frequency"
+          },
+          "pravidla": {
+            "name": "Rules"
+          }
+        }
+      },
+      "posledni_sstv": {
+        "name": "Last SSTV"
+      },
+      "posledni_aprs": {
+        "name": "Last APRS"
+      },
+      "aprs_stanic": {
+        "name": "APRS stations heard",
+        "unit_of_measurement": "stations"
+      }
+    },
+    "image": {
+      "sstv_obrazek": {
+        "name": "SSTV image"
+      }
+    }
+  }
+}

@@ -1,0 +1,113 @@
+"""Senzory ELCAT: dekodéry, poslední SSTV a APRS."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from homeassistant.components.sensor import (
+    SensorDeviceClass,
+    SensorEntity,
+    SensorEntityDescription,
+    SensorStateClass,
+)
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.util import dt as dt_util
+
+from .coordinator import ElcatConfigEntry, ElcatData, ElcatKoordinator
+from .entity import ElcatEntita
+
+STAVY_DEKODERU = ["posloucha", "spi", "vypnuto"]
+
+
+def _stav_dekoderu(d: dict[str, Any] | None) -> str | None:
+    if d is None:
+        return None
+    if not d.get("zapnuto"):
+        return "vypnuto"
+    return "posloucha" if d.get("posloucha") else "spi"
+
+
+def _atributy_dekoderu(d: dict[str, Any] | None) -> dict[str, Any]:
+    if not d:
+        return {}
+    return {"kanal": d.get("kanal"), "kmitocet_hz": d.get("kmitocetHz"), "pravidla": d.get("pravidla")}
+
+
+def _cas(text: str | None) -> datetime | None:
+    return dt_util.parse_datetime(text) if text else None
+
+
+@dataclass(frozen=True, kw_only=True)
+class ElcatSenzorPopis(SensorEntityDescription):
+    """Popis senzoru: odkud hodnota a atributy."""
+
+    hodnota: Callable[[ElcatData], Any]
+    atributy: Callable[[ElcatData], dict[str, Any]] = lambda _: {}
+
+
+SENZORY: tuple[ElcatSenzorPopis, ...] = (
+    ElcatSenzorPopis(
+        key="dekoder_sstv",
+        device_class=SensorDeviceClass.ENUM,
+        options=STAVY_DEKODERU,
+        hodnota=lambda d: _stav_dekoderu(d.dekodery.get("sstv")),
+        atributy=lambda d: _atributy_dekoderu(d.dekodery.get("sstv")),
+    ),
+    ElcatSenzorPopis(
+        key="dekoder_aprs",
+        device_class=SensorDeviceClass.ENUM,
+        options=STAVY_DEKODERU,
+        hodnota=lambda d: _stav_dekoderu(d.dekodery.get("aprs")),
+        atributy=lambda d: _atributy_dekoderu(d.dekodery.get("aprs")),
+    ),
+    ElcatSenzorPopis(
+        key="posledni_sstv",
+        device_class=SensorDeviceClass.TIMESTAMP,
+        hodnota=lambda d: _cas((d.dekodery.get("posledniSSTV") or {}).get("cas")),
+        atributy=lambda d: {
+            k: (d.dekodery.get("posledniSSTV") or {}).get(z)
+            for k, z in (("mod", "mod"), ("znacka", "znacka"), ("kmitocet_hz", "kmitocetHz"), ("hotovo", "hotovo"))
+        },
+    ),
+    ElcatSenzorPopis(
+        key="posledni_aprs",
+        hodnota=lambda d: (d.dekodery.get("posledniAPRS") or {}).get("od"),
+        atributy=lambda d: {
+            "paket": (d.dekodery.get("posledniAPRS") or {}).get("info"),
+            "cas": (d.dekodery.get("posledniAPRS") or {}).get("cas"),
+        },
+    ),
+    ElcatSenzorPopis(
+        key="aprs_stanic",
+        state_class=SensorStateClass.MEASUREMENT,
+        hodnota=lambda d: len(d.aprs.get("stanice", [])),
+    ),
+)
+
+
+async def async_setup_entry(
+    hass: HomeAssistant, entry: ElcatConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
+) -> None:
+    async_add_entities(ElcatSenzor(entry.runtime_data, popis) for popis in SENZORY)
+
+
+class ElcatSenzor(ElcatEntita, SensorEntity):
+    """Senzor stanice ELCAT."""
+
+    entity_description: ElcatSenzorPopis
+
+    def __init__(self, koordinator: ElcatKoordinator, popis: ElcatSenzorPopis) -> None:
+        super().__init__(koordinator, popis.key)
+        self.entity_description = popis
+
+    @property
+    def native_value(self) -> Any:
+        return self.entity_description.hodnota(self.coordinator.data)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        return self.entity_description.atributy(self.coordinator.data)

@@ -1,0 +1,107 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Stanice ELCAT",
+        "description": "Adresa ELCAT stanice na Raspberry Pi (stejná jako webová stránka stanice) a heslo stanice.",
+        "data": {
+          "host": "Adresa",
+          "port": "Port webu stanice",
+          "password": "Heslo stanice"
+        },
+        "data_description": {
+          "host": "Např. dietpi.local nebo 192.168.1.50",
+          "port": "Obvykle 8073"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Nové heslo stanice",
+        "description": "Stanice {host} odmítla heslo. Zadej aktuální heslo stanice.",
+        "data": {
+          "password": "Heslo stanice"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Stanice neodpovídá. Zkontroluj adresu a port.",
+      "invalid_auth": "Špatné heslo stanice.",
+      "unknown": "Nečekaná chyba."
+    },
+    "abort": {
+      "already_configured": "Tahle stanice už je přidaná.",
+      "reauth_successful": "Heslo uloženo."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Volby ELCAT",
+        "data": {
+          "na_mape": "Ukazovat APRS stanice na mapě HA",
+          "hodin": "Jak staré stanice ukazovat"
+        },
+        "data_description": {
+          "na_mape": "Stanice se objeví jako dočasné body na kartě Mapa (zdroj elcat_aprs); nevznikají trvalé entity.",
+          "hodin": "Stanice, které se déle neozvaly, zmizí."
+        }
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "dekoder_sstv": {
+        "name": "Dekodér SSTV",
+        "state": {
+          "posloucha": "Poslouchá",
+          "spi": "Spí",
+          "vypnuto": "Vypnuto"
+        },
+        "state_attributes": {
+          "kanal": {
+            "name": "Kanál"
+          },
+          "kmitocet_hz": {
+            "name": "Kmitočet"
+          },
+          "pravidla": {
+            "name": "Pravidla"
+          }
+        }
+      },
+      "dekoder_aprs": {
+        "name": "Dekodér APRS",
+        "state": {
+          "posloucha": "Poslouchá",
+          "spi": "Spí",
+          "vypnuto": "Vypnuto"
+        },
+        "state_attributes": {
+          "kanal": {
+            "name": "Kanál"
+          },
+          "kmitocet_hz": {
+            "name": "Kmitočet"
+          },
+          "pravidla": {
+            "name": "Pravidla"
+          }
+        }
+      },
+      "posledni_sstv": {
+        "name": "Poslední SSTV"
+      },
+      "posledni_aprs": {
+        "name": "Poslední APRS"
+      },
+      "aprs_stanic": {
+        "name": "Slyšené APRS stanice",
+        "unit_of_measurement": "stanic"
+      }
+    },
+    "image": {
+      "sstv_obrazek": {
+        "name": "SSTV obrázek"
+      }
+    }
+  }
+}
