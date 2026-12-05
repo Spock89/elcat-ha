@@ -79,6 +79,7 @@ async def test_sstv_telegramem_a_do_telefonu(hass: HomeAssistant, aioclient_mock
 
 async def test_ticho_a_fronta(hass: HomeAssistant, aioclient_mock, entry) -> None:
     text = async_mock_service(hass, "notify", "send_message")
+    hass.states.async_set("notify.nekdo", "unknown")  # příjemce musí existovat
     entry.add_to_hass(hass)
     hass.config_entries.async_update_entry(
         entry, options={"prijemci": ["notify.nekdo"], "druhy": ["sstv"], "ticho": True,
@@ -101,6 +102,7 @@ async def test_ticho_a_fronta(hass: HomeAssistant, aioclient_mock, entry) -> Non
 
 async def test_aprs_zprava_hlidana_okruh(hass: HomeAssistant, aioclient_mock, entry) -> None:
     text = async_mock_service(hass, "notify", "send_message")
+    hass.states.async_set("notify.nekdo", "unknown")  # příjemce musí existovat
     hass.config.latitude, hass.config.longitude = 50.08, 14.42
     entry.add_to_hass(hass)
     hass.config_entries.async_update_entry(
@@ -130,6 +132,7 @@ async def test_aprs_zprava_hlidana_okruh(hass: HomeAssistant, aioclient_mock, en
 
 async def test_vypadek_stanice(hass: HomeAssistant, aioclient_mock, entry) -> None:
     text = async_mock_service(hass, "notify", "send_message")
+    hass.states.async_set("notify.nekdo", "unknown")  # příjemce musí existovat
     entry.add_to_hass(hass)
     hass.config_entries.async_update_entry(entry, options={"prijemci": ["notify.nekdo"], "druhy": ["stanice"]})
     _odpovedi(aioclient_mock)
@@ -190,7 +193,11 @@ async def test_media(hass: HomeAssistant, stanice, entry) -> None:
     obsah = await media_source.async_browse_media(hass, "media-source://elcat")
     assert obsah.children[0].identifier.endswith("20261205-080000_Scottie1.png")
     hra = await media_source.async_resolve_media(hass, obsah.children[0].media_content_id, None)
-    assert hra.url.startswith("/api/elcat/sstv/20261205-080000_Scottie1.png")
+    # Stanice v cestě (ne v dotazu), aby HA adresu podepsal a obrázek se načetl.
+    assert hra.url.startswith(f"/api/elcat/sstv/stanice/{entry.entry_id}/20261205-080000_Scottie1.png")
+    from homeassistant.components.media_player import async_process_play_media_url
+    hass.config.internal_url = "http://example.local:8123"
+    assert "authSig=" in async_process_play_media_url(hass, hra.url)
 
 
 def test_ticho_pres_pulnoc() -> None:

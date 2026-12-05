@@ -21,6 +21,7 @@ KARTA_URL = "/elcat/elcat-card.js"
 # Událost při novém SSTV obrázku.
 UDALOST_SSTV = "elcat_novy_sstv"
 SLUZBA_ULOZ = "uloz_obrazek"
+SLUZBA_TEST = "zkusebni_zprava"
 
 # Zprávy
 CONF_TELEFONY = "telefony"

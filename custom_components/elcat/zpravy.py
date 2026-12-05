@@ -45,8 +45,14 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 MAX_FRONTA = 30
+MAX_POKUSU = 5
 SLOZKA_OBRAZKU = "www/elcat/sstv"
 NECHAT_OBRAZKU = 50
+# Při plné frontě se zahazují nejdřív méně důležité zprávy.
+PRIORITA = {"aprs_okruh": 0, "aprs_hlidana": 1, "stanice": 2, "sstv": 3, "aprs_zprava": 4}
+# Kolik řádků z výšky obrázku stačí, aby se počítal jako hotový
+# (konec obrazu často zanikne v šumu a dekodér ho ohlásí jako přerušený).
+SKORO_HOTOVO = 0.9
 
 
 @dataclass
@@ -58,6 +64,11 @@ class Zprava:
     cas: str = field(default_factory=lambda: dt_util.utcnow().isoformat())
     soubor: str | None = None      # SSTV obrázek na stanici
     ze_ticha: bool = False         # čekala na konec tichého času
+    pokusu: int = 0                # kolikrát se odeslání nepovedlo
+
+
+class NikdoNedostal(Exception):
+    """Zprávu nedostal žádný příjemce."""
 
 
 def v_tichu(ted: time, od: time, do: time) -> bool:
@@ -73,6 +84,14 @@ def _cas(text: str | None, vychozi: str) -> time:
     return dt_util.parse_time(text or vychozi) or dt_util.parse_time(vychozi)  # type: ignore[return-value]
 
 
+def je_hotovy(p: dict[str, Any]) -> bool:
+    """Dokončený obrázek — nebo skoro celý (chybí jen pár řádků na konci)."""
+    if p.get("hotovo"):
+        return True
+    radku, vyska = p.get("radku"), p.get("vyska")
+    return isinstance(radku, int) and isinstance(vyska, int) and vyska > 0 and radku >= SKORO_HOTOVO * vyska
+
+
 class Posilac:
     """Fronta a odesílání zpráv jedné stanice."""
 
@@ -83,6 +102,10 @@ class Posilac:
         self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.fronta.{entry.entry_id}")
         self.fronta: list[Zprava] = []
         self._naposledy: dict[str, datetime] = {}
+        # Pro diagnostiku: co se stalo s posledními zprávami.
+        self.posledni_odeslana: dict[str, Any] | None = None
+        self.posledni_chyba: dict[str, Any] | None = None
+        self.vynechane: dict[str, Any] | None = None
 
     @property
     def _o(self) -> dict[str, Any]:
@@ -96,12 +119,20 @@ class Posilac:
         return self.ma_prijemce and druh in self._o.get(CONF_DRUHY, VYCHOZI_DRUHY)
 
     def chce_sstv(self, p: dict[str, Any]) -> bool:
-        """Podmínky pro SSTV obrázek."""
-        if not self.chce("sstv"):
-            return False
-        if self._o.get(CONF_JEN_HOTOVE, True) and not p.get("hotovo"):
-            return False
-        if self._o.get(CONF_JEN_ZNACKA, False) and not p.get("znacka"):
+        """Podmínky pro SSTV obrázek (proč ne, se zapíše do diagnostiky a logu)."""
+        duvod = None
+        if not self.ma_prijemce:
+            duvod = "nejsou nastavení příjemci"
+        elif "sstv" not in self._o.get(CONF_DRUHY, VYCHOZI_DRUHY):
+            duvod = "SSTV není mezi druhy zpráv"
+        elif self._o.get(CONF_JEN_HOTOVE, True) and not je_hotovy(p):
+            duvod = f"obrázek není dokončený ({p.get('radku')}/{p.get('vyska')} řádků)"
+        elif self._o.get(CONF_JEN_ZNACKA, False) and not p.get("znacka"):
+            duvod = "obrázek je bez značky"
+        if duvod:
+            self.vynechane = {"soubor": p.get("soubor"), "duvod": duvod, "cas": dt_util.utcnow().isoformat()}
+            if self.ma_prijemce:
+                _LOGGER.info("ELCAT: SSTV %s se neposílá — %s", p.get("soubor"), duvod)
             return False
         return True
 
@@ -119,20 +150,27 @@ class Posilac:
     async def async_nacti(self) -> None:
         data = await self._store.async_load()
         if data:
-            self.fronta = [Zprava(**z) for z in data.get("fronta", [])]
+            pole = {f for f in Zprava.__dataclass_fields__}
+            self.fronta = [Zprava(**{k: v for k, v in z.items() if k in pole}) for z in data.get("fronta", [])]
 
     async def _uloz(self) -> None:
         await self._store.async_save({"fronta": [asdict(z) for z in self.fronta]})
 
+    def _orizni(self) -> None:
+        """Plná fronta: zahodit nejstarší zprávu s nejnižší prioritou."""
+        while len(self.fronta) > MAX_FRONTA:
+            nejmene = min(range(len(self.fronta)), key=lambda i: (PRIORITA.get(self.fronta[i].druh, 2), i))
+            zahozena = self.fronta.pop(nejmene)
+            _LOGGER.info("ELCAT: plná fronta zpráv, zahozena: %s", zahozena.text)
+
     async def pridej(self, z: Zprava) -> None:
         """Nová zpráva: hned, nebo do fronty."""
         self.fronta.append(z)
-        if len(self.fronta) > MAX_FRONTA:
-            self.fronta = self.fronta[-MAX_FRONTA:]
+        self._orizni()
         await self.async_odesli_frontu()
 
     async def async_odesli_frontu(self) -> None:
-        """Pošle, co smí (po tichém čase vše, co čekalo)."""
+        """Pošle, co smí (po tichém čase vše, co čekalo). Co se nepovede, zkusí příště znovu."""
         if self._ticho():
             zmena = False
             for z in self.fronta:
@@ -144,14 +182,25 @@ class Posilac:
             return
         zbyva: list[Zprava] = []
         for z in self.fronta:
-            if z.ze_ticha or self._rozestup_ok(z.druh):
-                try:
-                    await self._posli(z)
-                except Exception:  # noqa: BLE001 — zpráva nesmí shodit koordinátor
-                    _LOGGER.warning("ELCAT: zprávu se nepodařilo poslat", exc_info=True)
-                self._naposledy[z.druh] = dt_util.utcnow()
-            else:
+            if not (z.ze_ticha or self._rozestup_ok(z.druh)):
                 zbyva.append(z)
+                continue
+            try:
+                await self._posli(z)
+            except Exception as err:  # noqa: BLE001 — zpráva nesmí shodit koordinátor
+                z.pokusu += 1
+                self.posledni_chyba = {"text": z.text, "chyba": str(err), "pokus": z.pokusu,
+                                       "cas": dt_util.utcnow().isoformat()}
+                if z.pokusu < MAX_POKUSU:
+                    _LOGGER.warning("ELCAT: zprávu se nepodařilo poslat (pokus %s/%s, zkusím znovu): %s",
+                                    z.pokusu, MAX_POKUSU, err)
+                    zbyva.append(z)
+                else:
+                    _LOGGER.error("ELCAT: zprávu se nepodařilo poslat ani na %s. pokus, zahazuji: %s — %s",
+                                  z.pokusu, z.text, err)
+                continue
+            self._naposledy[z.druh] = dt_util.utcnow()
+            self.posledni_odeslana = {"text": z.text, "cas": dt_util.utcnow().isoformat()}
         self.fronta = zbyva
         await self._uloz()
 
@@ -161,33 +210,47 @@ class Posilac:
         """Stáhne obrázek do /config/www/elcat/sstv (Telegram i telefon ho tam najdou)."""
         slozka = Path(self.hass.config.path(SLOZKA_OBRAZKU))
         cil = slozka / soubor
-        if not cil.exists():
+        if not await self.hass.async_add_executor_job(cil.exists):
             try:
                 data = await self.klient.obrazek(soubor)
             except ElcatChyba as err:
-                _LOGGER.warning("ELCAT: obrázek %s nejde stáhnout: %s", soubor, err)
+                _LOGGER.warning("ELCAT: obrázek %s nejde stáhnout, pošlu jen text: %s", soubor, err)
                 return None
 
             def zapis() -> None:
                 slozka.mkdir(parents=True, exist_ok=True)
                 cil.write_bytes(data)
-                stare = sorted(slozka.glob("*.png"))[:-NECHAT_OBRAZKU]
+                stare = sorted(f for f in slozka.glob("*.png") if f != cil)[:-(NECHAT_OBRAZKU - 1)]
                 for f in stare:
                     f.unlink(missing_ok=True)
 
             await self.hass.async_add_executor_job(zapis)
         return cil
 
+    async def _volej(self, domena: str, sluzba: str, data: dict[str, Any]) -> None:
+        """Volání akce s čekáním na výsledek — chyba se tak dozví a zaloguje."""
+        await self.hass.services.async_call(domena, sluzba, data, blocking=True)
+
     async def _posli(self, z: Zprava) -> None:
+        """Každému příjemci zvlášť: jeden rozbitý nezastaví ostatní.
+
+        Vyhodí NikdoNedostal, jen když zprávu nedostal nikdo (pak se zkusí znovu).
+        """
         cesta = await self._obrazek(z.soubor) if z.soubor else None
         titulek = "ELCAT"
+        doslo, chyby = 0, []
 
         # Telefony s aplikací HA — obrázek přes /local (www).
         for sluzba in self._o.get(CONF_TELEFONY, []):
+            jmeno = sluzba.removeprefix("notify.")
             data: dict[str, Any] = {"title": titulek, "message": z.text}
             if cesta is not None:
                 data["data"] = {"image": f"/local/elcat/sstv/{cesta.name}"}
-            await self.hass.services.async_call("notify", sluzba.removeprefix("notify."), data, blocking=False)
+            try:
+                await self._volej("notify", jmeno, data)
+                doslo += 1
+            except Exception as err:  # noqa: BLE001
+                chyby.append(f"notify.{jmeno}: {err}")
 
         # Notify entity: Telegram přímo do chatu (s obrázkem), ostatní text.
         registr = er.async_get(self.hass)
@@ -196,25 +259,37 @@ class Posilac:
             zaznam = registr.async_get(entita)
             chat = self._telegram_chat(zaznam)
             if chat is None:
-                ostatni.append(entita)
+                if self.hass.states.get(entita) is None:
+                    chyby.append(f"{entita}: entita neexistuje")
+                else:
+                    ostatni.append(entita)
                 continue
             entry_id, chat_id = chat
-            if cesta is not None:
-                await self.hass.services.async_call(
-                    "telegram_bot", "send_photo",
-                    {"config_entry_id": entry_id, "target": [chat_id], "file": str(cesta), "caption": z.text},
-                    blocking=False,
-                )
-            else:
-                await self.hass.services.async_call(
-                    "telegram_bot", "send_message",
-                    {"config_entry_id": entry_id, "target": [chat_id], "message": z.text},
-                    blocking=False,
-                )
-        if ostatni:
-            await self.hass.services.async_call(
-                "notify", "send_message", {"entity_id": ostatni, "message": z.text, "title": titulek}, blocking=False
-            )
+            zaklad = {"config_entry_id": entry_id, "target": [chat_id]}
+            try:
+                if cesta is not None:
+                    try:
+                        await self._volej("telegram_bot", "send_photo", {**zaklad, "file": str(cesta), "caption": z.text})
+                    except Exception as err:  # noqa: BLE001 — obrázek nešel, aspoň text
+                        _LOGGER.warning("ELCAT: Telegram neposlal obrázek (%s), posílám jen text", err)
+                        await self._volej("telegram_bot", "send_message", {**zaklad, "message": z.text})
+                else:
+                    await self._volej("telegram_bot", "send_message", {**zaklad, "message": z.text})
+                doslo += 1
+            except Exception as err:  # noqa: BLE001
+                chyby.append(f"{entita}: {err}")
+        for entita in ostatni:
+            try:
+                await self._volej("notify", "send_message", {"entity_id": entita, "message": z.text, "title": titulek})
+                doslo += 1
+            except Exception as err:  # noqa: BLE001
+                chyby.append(f"{entita}: {err}")
+
+        if chyby:
+            _LOGGER.warning("ELCAT: zpráva „%s“ — chyby u příjemců: %s", z.text, "; ".join(chyby))
+            self.posledni_chyba = {"text": z.text, "chyba": "; ".join(chyby), "cas": dt_util.utcnow().isoformat()}
+        if not doslo:
+            raise NikdoNedostal("; ".join(chyby) or "žádný příjemce")
 
     def _telegram_chat(self, zaznam: er.RegistryEntry | None) -> tuple[str, int | str] | None:
         """Notify entita Telegramu → (config entry, chat_id). Jinak None."""
@@ -243,7 +318,7 @@ def _kdy(text: str | None) -> str:
 
 def text_sstv(p: dict[str, Any]) -> str:
     casti = [f"📷 SSTV {p.get('mod') or ''}".strip(), p.get("znacka"), _mhz(p.get("kmitocetHz")), _kdy(p.get("cas"))]
-    if not p.get("hotovo"):
+    if not je_hotovy(p):
         casti.append("nedokončený")
     return " · ".join(c for c in casti if c)
 

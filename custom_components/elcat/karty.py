@@ -25,8 +25,10 @@ def _odsad(text: str, mezer: int) -> str:
     return "\n".join((" " * mezer + r) if r else r for r in text.splitlines())
 
 
-def karta_elcat(hodin: int) -> str:
-    return f"type: custom:elcat-card\nzobrazit: oba\nhodin: {hodin}\nobrazku: 12\nvyska: 380\n"
+def karta_elcat(hodin: int, entry_id: str | None = None) -> str:
+    """Karta ELCAT; s entry_id ukazuje právě tuhle stanici (důležité u víc stanic)."""
+    entry = f"entry: {entry_id}\n" if entry_id else ""
+    return f"type: custom:elcat-card\n{entry}zobrazit: oba\nhodin: {hodin}\nobrazku: 12\nvyska: 380\n"
 
 
 def karta_mapa(hodin: int) -> str:
@@ -57,10 +59,11 @@ def karta_obrazek(e: dict[str, str]) -> str:
 
 def vytvor(hass: HomeAssistant, entry_id: str, podoba: str, hodin: int) -> str:
     """podoba: karta (jen karta ELCAT) | stranka (celý pohled se sekcemi)."""
+    elcat = karta_elcat(hodin, entry_id)
     if podoba == "karta":
-        return karta_elcat(hodin)
+        return elcat
     e = _entity(hass, entry_id)
-    karty = [karta_elcat(hodin), karta_mapa(hodin), karta_obrazek(e), karta_stav(e)]
+    karty = [elcat, karta_mapa(hodin), karta_obrazek(e), karta_stav(e)]
     sekce = []
     for k in karty:
         if not k:

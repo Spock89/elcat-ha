@@ -13,3 +13,9 @@ uloz_obrazek:
       selector:
         config_entry:
           integration: elcat
+zkusebni_zprava:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: elcat

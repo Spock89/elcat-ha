@@ -47,6 +47,10 @@ u rádia) v Home Assistantu.
 *Hlídání APRS*: moje značka (zprávy pro ni), hlídané značky, okruh od domova
 pro nové stanice.
 
+Když zprávy nechodí: *Vývojářské nástroje → Akce → ELCAT: Zkušební zpráva* hned pošle zkoušku
+všem příjemcům a vypíše, co se nepovedlo. Stažená diagnostika integrace ukazuje i to, proč se
+poslední SSTV obrázek neposlal (např. podmínka „jen dokončené“ nebo „jen se značkou“).
+
 Pro vlastní automatizace jsou události `elcat_novy_sstv`, `elcat_aprs_zprava`
 a `elcat_aprs_hlidana` a akce `elcat.uloz_obrazek` (uloží obrázek do souboru).
 
@@ -132,6 +136,10 @@ user interface is in Czech.
 
 *APRS watch*: my callsign (messages to it), watched callsigns, radius
 around home for new stations.
+
+If notifications don't arrive: *Developer tools → Actions → ELCAT: Zkušební zpráva* sends a test
+to all recipients right away and reports what failed. The integration's downloaded diagnostics also
+show why the latest SSTV image wasn't sent (e.g. the "only finished" or "only with callsign" condition).
 
 For your own automations there are the events `elcat_novy_sstv`,
 `elcat_aprs_zprava` and `elcat_aprs_hlidana`, and the action

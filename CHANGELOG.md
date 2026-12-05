@@ -1,5 +1,16 @@
 # Změny
 
+## 0.3.1
+
+- Zprávy po SSTV: obrázek, kterému chybí jen pár řádků na konci (dekodér ho ohlásí jako přerušený), se bere jako hotový — dřív ho volba „jen dokončené“ tiše zahodila.
+- Každý příjemce zvlášť: jeden neexistující nebo rozbitý příjemce už nezastaví ostatní; chyby se píšou do logu.
+- Telegram: když nejde poslat obrázek, pošle se aspoň text.
+- Neodeslaná zpráva zůstane ve frontě a zkusí se znovu (až 5×) — dřív se ztratila.
+- Plná noční fronta zahazuje nejdřív méně důležité zprávy (stanice v okruhu), ne zprávy pro mě.
+- APRS zprávy se nehlásí dvakrát, když je odesílatel opakuje.
+- Nová akce „Zkušební zpráva“ (`elcat.zkusebni_zprava`) — hned pošle zkoušku s posledním SSTV všem příjemcům a vrátí, co se povedlo. Diagnostika ukazuje poslední odeslanou zprávu, poslední chybu a proč se poslední SSTV neposlalo.
+- Média: plné SSTV obrázky se zase načítají; karta z generátoru míří na správnou stanici; IPv6 adresa stanice; obrázky v kartě po 24 h nezmizí; galerie jde ovládat klávesnicí.
+
 ## 0.3.0
 
 - Zprávy přímo z integrace (Volby → Zprávy): Telegram (SSTV jako fotka do chatu), telefon s aplikací HA (s obrázkem), ostatní notify entity (text).

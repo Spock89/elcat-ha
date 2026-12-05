@@ -214,6 +214,16 @@
           "description": "Prázdné = první stanice."
         }
       }
+    },
+    "zkusebni_zprava": {
+      "name": "Zkušební zpráva",
+      "description": "Hned pošle zkušební zprávu s posledním SSTV obrázkem všem nastaveným příjemcům (bez ohledu na tichý čas a podmínky) a vrátí, co se povedlo.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Stanice",
+          "description": "Která stanice ELCAT; prázdné = první."
+        }
+      }
     }
   },
   "exceptions": {
@@ -225,6 +235,9 @@
     },
     "cesta_nepovolena": {
       "message": "Do {cesta} Home Assistant nesmí zapisovat (přidej ji do allowlist_external_dirs)."
+    },
+    "nejsou_prijemci": {
+      "message": "Nejsou nastavení žádní příjemci zpráv (Konfigurovat → Zprávy)."
     }
   },
   "selector": {

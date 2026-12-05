@@ -12,7 +12,8 @@ from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 import homeassistant.helpers.config_validation as cv
 
 from .api import ElcatChyba
-from .const import DOMAIN, SLUZBA_ULOZ
+from .const import DOMAIN, SLUZBA_TEST, SLUZBA_ULOZ
+from .zpravy import Zprava, text_sstv
 
 SCHEMA = vol.Schema(
     {
@@ -23,20 +24,41 @@ SCHEMA = vol.Schema(
 )
 
 
+SCHEMA_TEST = vol.Schema({vol.Optional("config_entry_id"): cv.string})
+
+
+def _koordinator(hass: HomeAssistant, entry_id: str | None):
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.state is ConfigEntryState.LOADED and entry_id in (None, entry.entry_id):
+            return entry.runtime_data
+    raise ServiceValidationError(translation_domain=DOMAIN, translation_key="neni_stanice")
+
+
 def async_registruj_sluzby(hass: HomeAssistant) -> None:
     """Zaregistruje akce (jednou pro všechny stanice)."""
     if hass.services.has_service(DOMAIN, SLUZBA_ULOZ):
         return
 
+    async def test(call: ServiceCall) -> ServiceResponse:
+        """Pošle zkušební zprávu s posledním SSTV obrázkem všem příjemcům — hned,
+        bez ohledu na tichý čas a podmínky. Vrátí, co se povedlo."""
+        k = _koordinator(hass, call.data.get("config_entry_id"))
+        if not k.posilac.ma_prijemce:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="nejsou_prijemci")
+        p = (k.data.dekodery.get("posledniSSTV") or {}) if k.data else {}
+        text = "🧪 Zkouška zpráv ELCAT" + (" — " + text_sstv(p) if p else "")
+        k.posilac.posledni_chyba = None
+        try:
+            await k.posilac._posli(Zprava("test", text, soubor=p.get("soubor")))  # noqa: SLF001
+        except Exception as err:  # noqa: BLE001
+            return {"odeslano": False, "chyby": str(err)}
+        return {"odeslano": True, "chyby": (k.posilac.posledni_chyba or {}).get("chyba")}
+
+    hass.services.async_register(DOMAIN, SLUZBA_TEST, test, schema=SCHEMA_TEST,
+                                 supports_response=SupportsResponse.OPTIONAL)
+
     async def uloz(call: ServiceCall) -> ServiceResponse:
-        entry_id = call.data.get("config_entry_id")
-        koordinator = None
-        for entry in hass.config_entries.async_entries(DOMAIN):
-            if entry.state is ConfigEntryState.LOADED and entry_id in (None, entry.entry_id):
-                koordinator = entry.runtime_data
-                break
-        if koordinator is None:
-            raise ServiceValidationError(translation_domain=DOMAIN, translation_key="neni_stanice")
+        koordinator = _koordinator(hass, call.data.get("config_entry_id"))
         soubor = call.data.get("soubor") or (koordinator.data.dekodery.get("posledniSSTV") or {}).get("soubor")
         if not soubor:
             raise ServiceValidationError(translation_domain=DOMAIN, translation_key="neni_obrazek")

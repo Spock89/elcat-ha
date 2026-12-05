@@ -26,7 +26,7 @@ async def async_get_media_source(hass: HomeAssistant) -> MediaSource:
 
 
 def _adresa(entry_id: str, soubor: str) -> str:
-    return f"/api/elcat/sstv/{soubor}?entry={entry_id}"
+    return f"/api/elcat/sstv/stanice/{entry_id}/{soubor}"
 
 
 class ElcatMedia(MediaSource):

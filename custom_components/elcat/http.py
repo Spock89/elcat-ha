@@ -41,6 +41,7 @@ def async_registruj_pohledy(hass: HomeAssistant) -> None:
     hass.http.register_view(ElcatAPRSView)
     hass.http.register_view(ElcatSSTVView)
     hass.http.register_view(ElcatSSTVObrazekView)
+    hass.http.register_view(ElcatSSTVObrazekStaniceView)
     hass.http.register_view(ElcatSymbolView)
     data["pohledy"] = True
 
@@ -98,6 +99,29 @@ class ElcatSSTVObrazekView(HomeAssistantView):
             return web.Response(status=HTTPStatus.NOT_FOUND)
         hass: HomeAssistant = request.app["hass"]
         k = _koordinator(hass, request.query.get("entry"))
+        if k is None:
+            return web.Response(status=HTTPStatus.NOT_FOUND)
+        try:
+            data = await k.klient.obrazek(soubor)
+        except ElcatChyba:
+            return web.Response(status=HTTPStatus.BAD_GATEWAY)
+        return web.Response(body=data, content_type="image/png",
+                            headers={"Cache-Control": "private, max-age=86400"})
+
+
+class ElcatSSTVObrazekStaniceView(ElcatSSTVObrazekView):
+    """Obrázek konkrétní stanice — stanice je v cestě, ne v dotazu.
+
+    Média HA podepisují jen adresy bez dotazu (?entry=…), proto tahle podoba.
+    """
+
+    url = "/api/elcat/sstv/stanice/{entry_id}/{soubor}"
+    name = "api:elcat:sstv:obrazek:stanice"
+
+    async def get(self, request: web.Request, entry_id: str, soubor: str) -> web.Response:  # type: ignore[override]
+        if not _JMENO_OBRAZKU.match(soubor) or ".." in soubor:
+            return web.Response(status=HTTPStatus.NOT_FOUND)
+        k = _koordinator(request.app["hass"], entry_id)
         if k is None:
             return web.Response(status=HTTPStatus.NOT_FOUND)
         try:

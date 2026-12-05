@@ -21,4 +21,10 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ElcatCo
         "dekodery": k.data.dekodery,
         "aprs_stanic": len(k.data.aprs.get("stanice", [])),
         "aprs_ukazka": async_redact_data(k.data.aprs.get("stanice", [])[:3], SKRYT),
+        "zpravy": {
+            "fronta": len(k.posilac.fronta),
+            "posledni_odeslana": k.posilac.posledni_odeslana,
+            "posledni_chyba": k.posilac.posledni_chyba,
+            "posledni_vynechany_sstv": k.posilac.vynechane,
+        },
     }

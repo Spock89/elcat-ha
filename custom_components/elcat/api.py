@@ -21,6 +21,9 @@ class ElcatKlient:
 
     def __init__(self, session: aiohttp.ClientSession, host: str, port: int, heslo: str) -> None:
         self._session = session
+        # IPv6 adresa musí být v URL v hranatých závorkách.
+        if ":" in host and not host.startswith("["):
+            host = f"[{host}]"
         self._zaklad = f"http://{host}:{port}"
         self._hlavicky = {"Authorization": f"Bearer {heslo}"}
 

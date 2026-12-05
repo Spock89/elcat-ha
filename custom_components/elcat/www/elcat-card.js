@@ -192,20 +192,26 @@ class ElcatCard extends HTMLElement {
     const zprava = r.getElementById("sstvZprava");
     zprava.hidden = obr.length > 0; zprava.textContent = t.nic;
     const klic = obr.map((o) => o.soubor).join();
-    if (klic === this._sstvKlic) return;
+    // Podpisy platí 24 h — po 20 h se podepíše znovu, i když se seznam nezměnil.
+    if (klic === this._sstvKlic && Date.now() - (this._podepsano || 0) < 20 * 3600 * 1000) return;
     this._sstvKlic = klic;
+    this._podepsano = Date.now();
+    const cesta = (o) => this._config.entry
+      ? `/api/elcat/sstv/stanice/${encodeURIComponent(this._config.entry)}/${encodeURIComponent(o.soubor)}`
+      : `/api/elcat/sstv/${encodeURIComponent(o.soubor)}`;
     const podpisy = await Promise.all(obr.map((o) =>
-      // Podpis kryje i parametry — entry musí být v adrese už při podpisu.
-      this._hass.callWS({ type: "auth/sign_path", expires: 24 * 3600,
-                          path: `/api/elcat/sstv/${encodeURIComponent(o.soubor)}` + (this._config.entry ? "?entry=" + encodeURIComponent(this._config.entry) : "") })
+      this._hass.callWS({ type: "auth/sign_path", expires: 24 * 3600, path: cesta(o) })
         .then((x) => x.path).catch(() => "")));
     const g = r.getElementById("galerie");
     g.innerHTML = obr.map((o, i) => `
-      <figure data-i="${i}"><img loading="lazy" alt="" src="${esc(podpisy[i])}">
+      <figure data-i="${i}" tabindex="0" role="button"><img loading="lazy" alt="SSTV ${esc(o.mod)}${o.znacka ? " " + esc(o.znacka) : ""}" src="${esc(podpisy[i])}">
         <figcaption>${esc(o.mod)}${o.znacka ? " · <b>" + esc(o.znacka) + "</b>" : ""}<br>
           ${new Date(o.cas).toLocaleString(this._hass.language, { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}
           ${o.kmitocetHz ? " · " + mhz(o.kmitocetHz) : ""}${o.hotovo ? "" : " · " + t.nedokonceno}</figcaption></figure>`).join("");
-    g.querySelectorAll("figure").forEach((f) => (f.onclick = () => this._ukaz(obr, podpisy, +f.dataset.i)));
+    g.querySelectorAll("figure").forEach((f) => {
+      f.onclick = () => this._ukaz(obr, podpisy, +f.dataset.i);
+      f.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); this._ukaz(obr, podpisy, +f.dataset.i); } };
+    });
   }
 
   // Velký obrázek s procházením: šipky, klávesy ← → Esc, přejetí prstem.

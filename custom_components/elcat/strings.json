@@ -214,6 +214,16 @@
           "description": "Empty = first station."
         }
       }
+    },
+    "zkusebni_zprava": {
+      "name": "Test message",
+      "description": "Immediately sends a test message with the latest SSTV image to all configured recipients (ignoring quiet hours and conditions) and returns what worked.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Station",
+          "description": "Which ELCAT station; empty = the first one."
+        }
+      }
     }
   },
   "exceptions": {
@@ -225,6 +235,9 @@
     },
     "cesta_nepovolena": {
       "message": "Home Assistant may not write to {cesta} (add it to allowlist_external_dirs)."
+    },
+    "nejsou_prijemci": {
+      "message": "No message recipients are configured (Configure → Messages)."
     }
   },
   "selector": {

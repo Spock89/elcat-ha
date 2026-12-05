@@ -84,7 +84,8 @@ SENZORY: tuple[ElcatSenzorPopis, ...] = (
     ),
     ElcatSenzorPopis(
         key="sstv_dnes",
-        state_class=SensorStateClass.TOTAL,
+        # O půlnoci klesne na 0 — TOTAL_INCREASING to bere jako nový začátek.
+        state_class=SensorStateClass.TOTAL_INCREASING,
         hodnota=lambda d: d.dekodery.get("sstvDnes"),
     ),
     ElcatSenzorPopis(

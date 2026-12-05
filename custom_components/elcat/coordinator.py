@@ -80,7 +80,8 @@ class ElcatKoordinator(DataUpdateCoordinator[ElcatData]):
         self.posilac = Posilac(hass, entry, klient)
         self._prvni = True
         self._posledni_sstv: str | None = None
-        self._videne_zpravy: set[tuple[str, str, str]] = set()
+        # Viděné APRS zprávy v pořadí příchodu (dict drží pořadí — ořez bere nejstarší).
+        self._videne_zpravy: dict[tuple[str, ...], None] = {}
         self._hlidane: dict[str, datetime] = {}
         self._v_okruhu: set[str] = set()
         self._nezdaru = 0
@@ -165,17 +166,23 @@ class ElcatKoordinator(DataUpdateCoordinator[ElcatData]):
 
     async def _zpravy(self, zpravy: list[dict[str, Any]], znacka: str, prvni: bool) -> None:
         for z in zpravy:
-            klic = (z.get("od", ""), z.get("cas", ""), z.get("text", ""))
+            # Stejná zpráva přijde vícekrát (odesílatel opakuje, než dostane ack,
+            # nebo ji předá víc digipeaterů) — pozná se podle čísla zprávy.
+            if z.get("cislo"):
+                klic: tuple[str, ...] = (z.get("od", ""), z.get("komu", ""), z["cislo"], z.get("text", ""))
+            else:
+                klic = (z.get("od", ""), z.get("komu", ""), z.get("text", ""), (z.get("cas") or "")[:15])
             if klic in self._videne_zpravy:
                 continue
-            self._videne_zpravy.add(klic)
+            self._videne_zpravy[klic] = None
             if prvni or not shoda_znacky(znacka, z.get("komu", "")):
                 continue
             self.hass.bus.async_fire(UDALOST_APRS_ZPRAVA, {"config_entry_id": self.config_entry.entry_id, **z})
             if self.posilac.chce("aprs_zprava"):
                 await self.posilac.pridej(Zprava("aprs_zprava", text_aprs_zprava(z)))
         if len(self._videne_zpravy) > 2000:
-            self._videne_zpravy = set(list(self._videne_zpravy)[-500:])
+            for k in list(self._videne_zpravy)[:-500]:
+                del self._videne_zpravy[k]
 
     def _km(self, s: dict[str, Any]) -> float | None:
         if s.get("lat") is None or s.get("lon") is None:
