@@ -1,5 +1,9 @@
 # Změny
 
+## 0.3.2
+
+- Telegram v novějších Home Assistantech: příjemce se předává jako notify entita (`entity_id`) — parametr `target` HA odstranil, a proto zprávy do Telegramu vůbec neodcházely. Starší HA dál fungují (záložní tvar `chat_id` / `target`).
+
 ## 0.3.1
 
 - Zprávy po SSTV: obrázek, kterému chybí jen pár řádků na konci (dekodér ho ohlásí jako přerušený), se bere jako hotový — dřív ho volba „jen dokončené“ tiše zahodila.

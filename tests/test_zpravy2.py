@@ -71,7 +71,7 @@ async def test_sstv_telegramem_a_do_telefonu(hass: HomeAssistant, aioclient_mock
     _odpovedi(aioclient_mock, dekodery=NOVY)
     await _krok(hass)
     assert len(foto) == 1
-    assert foto[0].data["target"] == [12345]
+    assert foto[0].data["entity_id"] == tg              # novější HA: příjemce = notify entita
     assert foto[0].data["file"].endswith("www/elcat/sstv/20261205-090000_PD120.png")
     assert "PD 120" in foto[0].data["caption"]
     assert telefon[0].data["data"]["image"] == "/local/elcat/sstv/20261205-090000_PD120.png"

@@ -21,8 +21,11 @@ import logging
 from pathlib import Path
 from typing import Any
 
+import voluptuous as vol
+
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
@@ -257,24 +260,21 @@ class Posilac:
         ostatni: list[str] = []
         for entita in self._o.get(CONF_PRIJEMCI, []):
             zaznam = registr.async_get(entita)
-            chat = self._telegram_chat(zaznam)
-            if chat is None:
+            if zaznam is None or zaznam.platform != "telegram_bot":
                 if self.hass.states.get(entita) is None:
                     chyby.append(f"{entita}: entita neexistuje")
                 else:
                     ostatni.append(entita)
                 continue
-            entry_id, chat_id = chat
-            zaklad = {"config_entry_id": entry_id, "target": [chat_id]}
             try:
                 if cesta is not None:
                     try:
-                        await self._volej("telegram_bot", "send_photo", {**zaklad, "file": str(cesta), "caption": z.text})
+                        await self._telegram(zaznam, "send_photo", {"file": str(cesta), "caption": z.text})
                     except Exception as err:  # noqa: BLE001 — obrázek nešel, aspoň text
                         _LOGGER.warning("ELCAT: Telegram neposlal obrázek (%s), posílám jen text", err)
-                        await self._volej("telegram_bot", "send_message", {**zaklad, "message": z.text})
+                        await self._telegram(zaznam, "send_message", {"message": z.text})
                 else:
-                    await self._volej("telegram_bot", "send_message", {**zaklad, "message": z.text})
+                    await self._telegram(zaznam, "send_message", {"message": z.text})
                 doslo += 1
             except Exception as err:  # noqa: BLE001
                 chyby.append(f"{entita}: {err}")
@@ -290,6 +290,29 @@ class Posilac:
             self.posledni_chyba = {"text": z.text, "chyba": "; ".join(chyby), "cas": dt_util.utcnow().isoformat()}
         if not doslo:
             raise NikdoNedostal("; ".join(chyby) or "žádný příjemce")
+
+    async def _telegram(self, zaznam: er.RegistryEntry, sluzba: str, data: dict[str, Any]) -> None:
+        """Telegram akce pro notify entitu chatu.
+
+        Novější HA berou příjemce jako `entity_id` (notify entita), starší jako
+        `config_entry_id` + `chat_id`/`target`. Zkusí se nový tvar, a když ho
+        HA nezná (chyba schématu), starší.
+        """
+        varianty: list[dict[str, Any]] = [{"entity_id": zaznam.entity_id}]
+        chat = self._telegram_chat(zaznam)
+        if chat is not None:
+            entry_id, chat_id = chat
+            varianty += [{"config_entry_id": entry_id, "chat_id": [chat_id]},
+                         {"config_entry_id": entry_id, "target": [chat_id]}]
+        posledni: Exception | None = None
+        for v in varianty:
+            try:
+                await self._volej("telegram_bot", sluzba, {**data, **v})
+                return
+            except (vol.Invalid, ServiceValidationError) as err:
+                posledni = err        # tenhle tvar HA nezná — zkusit další
+        assert posledni is not None
+        raise posledni
 
     def _telegram_chat(self, zaznam: er.RegistryEntry | None) -> tuple[str, int | str] | None:
         """Notify entita Telegramu → (config entry, chat_id). Jinak None."""

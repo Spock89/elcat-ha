@@ -94,3 +94,22 @@ async def test_zkusebni_zprava(hass: HomeAssistant, aioclient_mock, entry) -> No
     odpoved = await hass.services.async_call("elcat", "zkusebni_zprava", {}, blocking=True, return_response=True)
     assert odpoved["odeslano"] is True
     assert len(text) == 1 and "Zkouška" in text[0].data["message"]
+
+
+async def test_telegram_starsi_ha_s_target(hass: HomeAssistant, aioclient_mock, entry) -> None:
+    """Starší HA nezná entity_id u telegram_bot → použije se config_entry_id + chat_id/target."""
+    import voluptuous as vol
+
+    tg = _telegram(hass)
+    prijato = []
+
+    async def stara(call: ServiceCall) -> None:
+        if "entity_id" in call.data or "chat_id" in call.data:
+            raise vol.Invalid("extra keys not allowed")
+        prijato.append(call)
+
+    hass.services.async_register("telegram_bot", "send_photo", stara)
+    await _start(hass, aioclient_mock, entry, {"prijemci": [tg], "druhy": ["sstv"]})
+    _odpovedi(aioclient_mock, dekodery=NOVY)
+    await _krok(hass)
+    assert len(prijato) == 1 and prijato[0].data["target"] == [12345]
