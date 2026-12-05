@@ -1,0 +1,25 @@
+name: Vydání
+
+# Nová verze v manifest.json → nové vydání (HACS podle něj nabídne aktualizaci).
+on:
+  push:
+    branches: [main]
+    paths: [custom_components/elcat/manifest.json]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  vydani:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vydat, pokud verze ještě není vydaná
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          V=$(python3 -c 'import json;print(json.load(open("custom_components/elcat/manifest.json"))["version"])')
+          if gh release view "v$V" >/dev/null 2>&1; then echo "v$V už existuje"; exit 0; fi
+          N=$(awk -v v="## $V" '$0==v{p=1;next} /^## /{p=0} p' CHANGELOG.md)
+          gh release create "v$V" --target "$GITHUB_SHA" --title "$V" --notes "${N:-Verze $V}"
