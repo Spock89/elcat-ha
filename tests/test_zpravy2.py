@@ -32,7 +32,8 @@ def _odpovedi(mock, dekodery=None, aprs=None) -> None:
 
 async def _krok(hass: HomeAssistant) -> None:
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=30))
-    await hass.async_block_till_done()
+    # Plánované obnovení koordinátoru běží jako úloha na pozadí.
+    await hass.async_block_till_done(wait_background_tasks=True)
 
 
 def _telegram(hass: HomeAssistant) -> str:

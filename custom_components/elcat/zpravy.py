@@ -164,7 +164,8 @@ class Posilac:
         if not cil.exists():
             try:
                 data = await self.klient.obrazek(soubor)
-            except ElcatChyba:
+            except ElcatChyba as err:
+                _LOGGER.warning("ELCAT: obrázek %s nejde stáhnout: %s", soubor, err)
                 return None
 
             def zapis() -> None:
