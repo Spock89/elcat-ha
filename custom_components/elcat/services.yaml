@@ -1,0 +1,15 @@
+uloz_obrazek:
+  fields:
+    cesta:
+      required: true
+      example: /config/www/elcat/posledni.png
+      selector:
+        text:
+    soubor:
+      example: 20261205-080000_Scottie1.png
+      selector:
+        text:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: elcat

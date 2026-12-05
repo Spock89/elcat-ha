@@ -29,6 +29,27 @@ u rádia) v Home Assistantu.
   vyska: 380         # výška mapy v px
   ```
 
+## SSTV obrázek jako zpráva
+
+Při každém novém obrázku vznikne událost `elcat_novy_sstv` (mód, značka,
+čas, kmitočet, jméno souboru). Hotový plán automatizace pro notifikaci do
+telefonu s obrázkem:
+
+[![Importovat plán](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FSpock89%2Felcat-ha%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Felcat%2Fsstv_zprava.yaml)
+
+Pro Telegram, e-mail a jiné služby, které chtějí soubor, je akce
+`elcat.uloz_obrazek` — uloží obrázek (poslední nebo zadaný) do souboru:
+
+```yaml
+- action: elcat.uloz_obrazek
+  data:
+    cesta: /config/www/elcat/posledni.png
+- action: telegram_bot.send_photo
+  data:
+    file: /config/www/elcat/posledni.png
+    caption: "SSTV {{ trigger.event.data.mod }}"
+```
+
 ## Instalace
 
 1. HACS → tři tečky → *Vlastní repozitáře* → adresa tohoto repozitáře,
@@ -39,6 +60,9 @@ u rádia) v Home Assistantu.
    `8073`) a heslo stanice.
 
 Stanice musí mít verzi 1.3.0 nebo novější.
+
+Ikony APRS stanic jsou ze sady [hessu/aprs-symbols](https://github.com/hessu/aprs-symbols)
+(stejné jako v ELCAT); stahují se z internetu.
 
 ## Volby
 

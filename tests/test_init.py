@@ -50,6 +50,7 @@ async def test_body_na_mape(hass: HomeAssistant, aioclient_mock, entry) -> None:
     s = hass.states.get(body[0])
     assert s.attributes["source"] == "elcat_aprs"
     assert s.attributes["latitude"] == 50.08
+    assert s.attributes["komentar"] == "mobil"
 
     # Stanice zmizí ze stanice → zmizí i z mapy.
     aioclient_mock.clear_requests()

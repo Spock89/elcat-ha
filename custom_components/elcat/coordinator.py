@@ -12,7 +12,7 @@ from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api import ElcatChyba, ElcatKlient, ElcatSpatneHeslo
-from .const import CONF_HODIN, DOMAIN, INTERVAL, VYCHOZI_HODIN
+from .const import CONF_HODIN, DOMAIN, INTERVAL, UDALOST_SSTV, VYCHOZI_HODIN
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -36,6 +36,8 @@ class ElcatKoordinator(DataUpdateCoordinator[ElcatData]):
     def __init__(self, hass: HomeAssistant, entry: ElcatConfigEntry, klient: ElcatKlient) -> None:
         super().__init__(hass, _LOGGER, config_entry=entry, name=DOMAIN, update_interval=INTERVAL)
         self.klient = klient
+        self._posledni_sstv: str | None = None
+        self._prvni = True
 
     @property
     def hodin(self) -> float:
@@ -50,4 +52,27 @@ class ElcatKoordinator(DataUpdateCoordinator[ElcatData]):
             raise ConfigEntryAuthFailed from err
         except ElcatChyba as err:
             raise UpdateFailed(f"Stanice neodpovídá: {err}") from err
+        self._ohlas_sstv(dekodery.get("posledniSSTV"))
         return ElcatData(dekodery=dekodery, aprs=aprs)
+
+    def _ohlas_sstv(self, p: dict[str, Any] | None) -> None:
+        """Nový SSTV obrázek → událost elcat_novy_sstv (pro automatizace, notifikace)."""
+        soubor = (p or {}).get("soubor")
+        prvni, self._prvni = self._prvni, False
+        if not soubor or soubor == self._posledni_sstv:
+            return
+        self._posledni_sstv = soubor
+        if prvni:
+            return   # po startu HA neohlašovat starý obrázek
+        self.hass.bus.async_fire(
+            UDALOST_SSTV,
+            {
+                "config_entry_id": self.config_entry.entry_id,
+                "soubor": soubor,
+                "mod": p.get("mod"),
+                "znacka": p.get("znacka"),
+                "cas": p.get("cas"),
+                "kmitocet_hz": p.get("kmitocetHz"),
+                "hotovo": p.get("hotovo"),
+            },
+        )

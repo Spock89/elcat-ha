@@ -17,3 +17,7 @@ INTERVAL = timedelta(seconds=20)
 ZDROJ_APRS = "elcat_aprs"
 
 KARTA_URL = "/elcat/elcat-card.js"
+
+# Událost při novém SSTV obrázku.
+UDALOST_SSTV = "elcat_novy_sstv"
+SLUZBA_ULOZ = "uloz_obrazek"

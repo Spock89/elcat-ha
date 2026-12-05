@@ -16,7 +16,8 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util.location import distance
 
 from .const import CONF_NA_MAPE, VYCHOZI_NA_MAPE, ZDROJ_APRS
-from .coordinator import ElcatConfigEntry, ElcatKoordinator
+from .coordinator import ElcatConfigEntry
+from .symboly import url_symbolu
 
 
 async def async_setup_entry(
@@ -51,6 +52,17 @@ async def async_setup_entry(
     entry.async_on_unload(koordinator.async_add_listener(srovnej))
 
 
+def popis_stanice(s: dict[str, Any]) -> str:
+    """Čitelný popis: komentář, jinak paket (kromě nečitelných dat Mic-E), teplota."""
+    t = s.get("komentar") or ""
+    paket = s.get("paket") or ""
+    if not t and paket[:1] not in ("`", "'", "\x1c", "\x1d"):
+        t = paket
+    if s.get("teplota") is not None:
+        t = f"{t} · {s['teplota']:.1f} °C" if t else f"{s['teplota']:.1f} °C"
+    return t
+
+
 class ElcatAPRSBod(GeolocationEvent):
     """Jedna APRS stanice s polohou."""
 
@@ -65,12 +77,14 @@ class ElcatAPRSBod(GeolocationEvent):
         self._nastav(s)
 
     def _nastav(self, s: dict[str, Any]) -> None:
+        # Stejná ikona jako v ELCAT; karta Mapa ji ukáže místo písmen.
+        self._attr_entity_picture = url_symbolu(s.get("symbol"))
         self._attr_latitude = s["lat"]
         self._attr_longitude = s["lon"]
         metru = distance(self._domov[0], self._domov[1], s["lat"], s["lon"])
         self._attr_distance = round(metru / 1000, 1) if metru is not None else None
         self._attr_extra_state_attributes = {
-            "komentar": s.get("komentar"),
+            "komentar": popis_stanice(s),
             "paket": s.get("paket"),
             "naposledy": s.get("naposledy"),
             "pocet": s.get("pocet"),

@@ -27,6 +27,19 @@ function nactiLeaflet() {
   return leafletSlib;
 }
 
+// Ikona APRS stanice — stejná sada jako v ELCAT, vyřízne ji integrace.
+const ikona = (sym) => {
+  if (!sym || sym.length < 2) return null;
+  const a = sym.charCodeAt(0), b = sym.charCodeAt(1);
+  if (a < 0x21 || a > 0x7e || b < 0x21 || b > 0x7e) return null;
+  return `/api/elcat/symbol/${a.toString(16).padStart(2, "0")}${b.toString(16).padStart(2, "0")}.png`;
+};
+// Mic-E bez komentáře má v paketu jen nečitelná data — neukazovat.
+const popis = (x) => {
+  let t = x.komentar || (/^[`'\x1c\x1d]/.test(x.paket || "") ? "" : x.paket) || "";
+  if (x.teplota != null) t += (t ? " · " : "") + Number(x.teplota).toFixed(1) + " °C";
+  return t;
+};
 const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const mhz = (hz) => (hz ? (hz / 1e6).toFixed(3) + " MHz" : "");
 
@@ -94,7 +107,14 @@ class ElcatCard extends HTMLElement {
         figcaption b { color: var(--primary-text-color); }
         .velky { position: absolute; inset: 0; background: rgba(0,0,0,.85); display: flex; flex-direction: column;
           align-items: center; justify-content: center; z-index: 5; padding: 12px; cursor: pointer; color: #fff; font-size: 13px; }
-        .velky img { max-width: 100%; max-height: calc(100% - 40px); border-radius: 6px; }
+        .velky img { max-width: calc(100% - 90px); max-height: calc(100% - 40px); border-radius: 6px; }
+        .velky:focus { outline: none; }
+        .sipka { position: absolute; background: rgba(255,255,255,.15); color: #fff; border: 0; border-radius: 50%;
+          width: 36px; height: 36px; font-size: 22px; line-height: 1; cursor: pointer; }
+        .sipka:disabled { opacity: .25; cursor: default; }
+        .sipka.vlevo { left: 8px; top: 50%; transform: translateY(-50%); }
+        .sipka.vpravo { right: 8px; top: 50%; transform: translateY(-50%); }
+        .sipka.zavrit { right: 8px; top: 8px; font-size: 16px; }
         ha-card { position: relative; }
         .leaflet-tooltip { font-size: 11px; padding: 1px 4px; }
       </style>
@@ -152,10 +172,14 @@ class ElcatCard extends HTMLElement {
     const barva = getComputedStyle(this).getPropertyValue("--primary-color").trim() || "#03a9f4";
     for (const x of s) {
       if (x.stopa && x.stopa.length > 1) L.polyline(x.stopa, { color: barva, weight: 2, opacity: 0.55 }).addTo(this._vrstva);
-      L.circleMarker([x.lat, x.lon], { radius: 6, color: barva, weight: 2, fillOpacity: 0.7 })
-        .bindPopup(`<b>${esc(x.znacka)}</b><br>${esc(x.komentar || x.paket)}${x.teplota != null ? "<br>" + x.teplota + " °C" : ""}` +
+      const ik = ikona(x.symbol);
+      const znacka = ik
+        ? L.marker([x.lat, x.lon], { icon: L.divIcon({ className: "", html: `<img src="${ik}" width="24" height="24" alt="">`, iconSize: [24, 24], iconAnchor: [12, 12] }) })
+        : L.circleMarker([x.lat, x.lon], { radius: 6, color: barva, weight: 2, fillOpacity: 0.7 });
+      znacka
+        .bindPopup(`<b>${esc(x.znacka)}</b><br>${esc(popis(x))}` +
                    `<br><small>${new Date(x.naposledy).toLocaleString(this._hass.language)} · ${x.pocet}×</small>`)
-        .bindTooltip(esc(x.znacka), { permanent: s.length <= 20, direction: "right", offset: [6, 0] })
+        .bindTooltip(esc(x.znacka), { permanent: s.length <= 20, direction: "right", offset: [10, 0] })
         .addTo(this._vrstva);
     }
   }
@@ -181,14 +205,41 @@ class ElcatCard extends HTMLElement {
         <figcaption>${esc(o.mod)}${o.znacka ? " · <b>" + esc(o.znacka) + "</b>" : ""}<br>
           ${new Date(o.cas).toLocaleString(this._hass.language, { day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit" })}
           ${o.kmitocetHz ? " · " + mhz(o.kmitocetHz) : ""}${o.hotovo ? "" : " · " + t.nedokonceno}</figcaption></figure>`).join("");
-    g.querySelectorAll("figure").forEach((f) => (f.onclick = () => {
-      const o = obr[f.dataset.i];
-      const v = document.createElement("div");
-      v.className = "velky"; v.title = t.zavrit;
-      v.innerHTML = `<img alt="" src="${esc(podpisy[f.dataset.i])}"><div>${esc(o.mod)}${o.znacka ? " · " + esc(o.znacka) : ""} · ${new Date(o.cas).toLocaleString(this._hass.language)}</div>`;
-      v.onclick = () => v.remove();
-      r.querySelector("ha-card").appendChild(v);
-    }));
+    g.querySelectorAll("figure").forEach((f) => (f.onclick = () => this._ukaz(obr, podpisy, +f.dataset.i)));
+  }
+
+  // Velký obrázek s procházením: šipky, klávesy ← → Esc, přejetí prstem.
+  _ukaz(obr, podpisy, i) {
+    const r = this.shadowRoot, t = this._t;
+    r.querySelector(".velky")?.remove();
+    const v = document.createElement("div");
+    v.className = "velky"; v.tabIndex = 0;
+    const kresli = () => {
+      const o = obr[i];
+      v.innerHTML = `<img alt="" src="${esc(podpisy[i])}">
+        <div>${esc(o.mod)}${o.znacka ? " · " + esc(o.znacka) : ""} · ${new Date(o.cas).toLocaleString(this._hass.language)} (${i + 1}/${obr.length})</div>
+        <button class="sipka vlevo" ${i === 0 ? "disabled" : ""}>‹</button>
+        <button class="sipka vpravo" ${i === obr.length - 1 ? "disabled" : ""}>›</button>
+        <button class="sipka zavrit" title="${t.zavrit}">✕</button>`;
+      v.querySelector(".vlevo").onclick = (e) => { e.stopPropagation(); jdi(-1); };
+      v.querySelector(".vpravo").onclick = (e) => { e.stopPropagation(); jdi(1); };
+      v.querySelector(".zavrit").onclick = (e) => { e.stopPropagation(); v.remove(); };
+    };
+    const jdi = (k) => { if (i + k >= 0 && i + k < obr.length) { i += k; kresli(); } };
+    v.onclick = (e) => { if (e.target === v) v.remove(); };
+    v.onkeydown = (e) => {
+      if (e.key === "ArrowLeft") jdi(-1); else if (e.key === "ArrowRight") jdi(1); else if (e.key === "Escape") v.remove();
+    };
+    let x0 = null;
+    v.addEventListener("touchstart", (e) => { x0 = e.touches[0].clientX; }, { passive: true });
+    v.addEventListener("touchend", (e) => {
+      if (x0 == null) return;
+      const dx = e.changedTouches[0].clientX - x0; x0 = null;
+      if (Math.abs(dx) > 50) jdi(dx < 0 ? 1 : -1);
+    });
+    kresli();
+    r.querySelector("ha-card").appendChild(v);
+    v.focus();
   }
 }
 

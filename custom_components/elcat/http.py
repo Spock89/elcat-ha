@@ -18,6 +18,7 @@ from homeassistant.core import HomeAssistant, callback
 from .api import ElcatChyba
 from .const import DOMAIN
 from .coordinator import ElcatKoordinator
+from .symboly import async_ikona
 
 _JMENO_OBRAZKU = re.compile(r"^[A-Za-z0-9_\-.]+\.png$")
 
@@ -40,6 +41,7 @@ def async_registruj_pohledy(hass: HomeAssistant) -> None:
     hass.http.register_view(ElcatAPRSView)
     hass.http.register_view(ElcatSSTVView)
     hass.http.register_view(ElcatSSTVObrazekView)
+    hass.http.register_view(ElcatSymbolView)
     data["pohledy"] = True
 
 
@@ -104,3 +106,18 @@ class ElcatSSTVObrazekView(HomeAssistantView):
             return web.Response(status=HTTPStatus.BAD_GATEWAY)
         return web.Response(body=data, content_type="image/png",
                             headers={"Cache-Control": "private, max-age=86400"})
+
+
+class ElcatSymbolView(HomeAssistantView):
+    """Ikona APRS stanice (pro mapu HA a kartu). Bez přihlášení — je to jen obrázek ze sady."""
+
+    url = "/api/elcat/symbol/{kod}.png"
+    name = "api:elcat:symbol"
+    requires_auth = False
+
+    async def get(self, request: web.Request, kod: str) -> web.Response:
+        png = await async_ikona(request.app["hass"], kod)
+        if png is None:
+            return web.Response(status=HTTPStatus.NOT_FOUND)
+        return web.Response(body=png, content_type="image/png",
+                            headers={"Cache-Control": "public, max-age=604800"})

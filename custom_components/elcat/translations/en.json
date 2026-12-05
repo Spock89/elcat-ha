@@ -103,5 +103,36 @@
         "name": "SSTV image"
       }
     }
+  },
+  "services": {
+    "uloz_obrazek": {
+      "name": "Save SSTV image",
+      "description": "Saves an SSTV image from the station to a file — e.g. to send it in a message (Telegram, e-mail).",
+      "fields": {
+        "cesta": {
+          "name": "Path",
+          "description": "A .png file or a folder. Must be allowed in allowlist_external_dirs; /config/www is always allowed."
+        },
+        "soubor": {
+          "name": "Image",
+          "description": "Image name on the station; empty = latest."
+        },
+        "config_entry_id": {
+          "name": "Station",
+          "description": "Empty = first station."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "neni_stanice": {
+      "message": "No ELCAT station is connected."
+    },
+    "neni_obrazek": {
+      "message": "The station has no SSTV image yet."
+    },
+    "cesta_nepovolena": {
+      "message": "Home Assistant may not write to {cesta} (add it to allowlist_external_dirs)."
+    }
   }
 }

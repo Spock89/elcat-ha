@@ -8,14 +8,25 @@ from homeassistant.components.frontend import add_extra_js_url
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, Platform
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.typing import ConfigType
 
 from .api import ElcatKlient
 from .const import DOMAIN, KARTA_URL
 from .coordinator import ElcatConfigEntry, ElcatKoordinator
 from .http import async_registruj_pohledy
+from .services import async_registruj_sluzby
 
 PLATFORMS = [Platform.GEO_LOCATION, Platform.IMAGE, Platform.SENSOR]
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Akce ELCAT (patří integraci, ne jedné stanici)."""
+    async_registruj_sluzby(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: ElcatConfigEntry) -> bool:

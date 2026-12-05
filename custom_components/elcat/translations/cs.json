@@ -103,5 +103,36 @@
         "name": "SSTV obrázek"
       }
     }
+  },
+  "services": {
+    "uloz_obrazek": {
+      "name": "Uložit SSTV obrázek",
+      "description": "Uloží SSTV obrázek ze stanice do souboru — třeba pro poslání zprávou (Telegram, e-mail).",
+      "fields": {
+        "cesta": {
+          "name": "Cesta",
+          "description": "Soubor .png nebo složka. Musí být povolená v allowlist_external_dirs, /config/www je povolená vždy."
+        },
+        "soubor": {
+          "name": "Obrázek",
+          "description": "Jméno obrázku ze stanice; prázdné = poslední."
+        },
+        "config_entry_id": {
+          "name": "Stanice",
+          "description": "Prázdné = první stanice."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "neni_stanice": {
+      "message": "Žádná stanice ELCAT není připojená."
+    },
+    "neni_obrazek": {
+      "message": "Stanice zatím nemá žádný SSTV obrázek."
+    },
+    "cesta_nepovolena": {
+      "message": "Do {cesta} Home Assistant nesmí zapisovat (přidej ji do allowlist_external_dirs)."
+    }
   }
 }
