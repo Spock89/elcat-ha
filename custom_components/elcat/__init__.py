@@ -18,7 +18,13 @@ from .coordinator import ElcatConfigEntry, ElcatKoordinator
 from .http import async_registruj_pohledy
 from .services import async_registruj_sluzby
 
-PLATFORMS = [Platform.GEO_LOCATION, Platform.IMAGE, Platform.SENSOR]
+PLATFORMS = [
+    Platform.BINARY_SENSOR,
+    Platform.GEO_LOCATION,
+    Platform.IMAGE,
+    Platform.SENSOR,
+    Platform.TEXT,
+]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 

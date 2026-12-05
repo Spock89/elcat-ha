@@ -21,3 +21,30 @@ KARTA_URL = "/elcat/elcat-card.js"
 # Událost při novém SSTV obrázku.
 UDALOST_SSTV = "elcat_novy_sstv"
 SLUZBA_ULOZ = "uloz_obrazek"
+
+# Zprávy
+CONF_TELEFONY = "telefony"
+CONF_PRIJEMCI = "prijemci"
+CONF_DRUHY = "druhy"
+CONF_JEN_HOTOVE = "jen_hotove"
+CONF_JEN_ZNACKA = "jen_znacka"
+CONF_ROZESTUP = "rozestup"
+CONF_TICHO = "ticho"
+CONF_TICHO_OD = "ticho_od"
+CONF_TICHO_DO = "ticho_do"
+
+DRUHY_ZPRAV = ["sstv", "aprs_zprava", "aprs_hlidana", "aprs_okruh", "stanice"]
+VYCHOZI_DRUHY = ["sstv", "aprs_zprava", "stanice"]
+
+# Hlídání APRS
+CONF_ZNACKA = "znacka"
+CONF_HLIDANE = "hlidane"
+CONF_OKRUH = "okruh"
+CONF_KLID = "klid"
+VYCHOZI_KLID = 2
+
+UDALOST_APRS_ZPRAVA = "elcat_aprs_zprava"
+UDALOST_APRS_HLIDANA = "elcat_aprs_hlidana"
+
+# Nejstarší stanice, se kterou integrace umí všechno.
+MIN_VERZE_STANICE = "1.5.0"

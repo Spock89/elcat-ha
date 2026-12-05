@@ -67,6 +67,27 @@ class ElcatKlient:
         """Seznam SSTV obrázků, nejnovější první."""
         return await self._json("/api/sstv", {"limit": limit})
 
+    async def nastav(self, zmeny: dict[str, str]) -> None:
+        """Změní pravidla dekodérů nebo lokátor (jen to stanice s tokenem dovolí)."""
+        try:
+            odpoved = await self._session.post(
+                self._zaklad + "/api/nastaveni",
+                json=zmeny,
+                headers=self._hlavicky,
+                timeout=aiohttp.ClientTimeout(total=10),
+            )
+        except (aiohttp.ClientError, asyncio.TimeoutError) as err:
+            raise ElcatChyba(str(err)) from err
+        async with odpoved:
+            if odpoved.status in (401, 403):
+                raise ElcatSpatneHeslo
+            if odpoved.status != 200:
+                try:
+                    chyba = (await odpoved.json(content_type=None)).get("chyba")
+                except (aiohttp.ClientError, ValueError, AttributeError):
+                    chyba = None
+                raise ElcatChyba(chyba or f"HTTP {odpoved.status}")
+
     async def obrazek(self, soubor: str) -> bytes:
         """PNG obrázku SSTV."""
         odpoved = await self._get(f"/sstv/{soubor}")

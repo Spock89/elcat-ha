@@ -1,5 +1,16 @@
 # Změny
 
+## 0.3.0
+
+- Zprávy přímo z integrace (Volby → Zprávy): Telegram (SSTV jako fotka do chatu), telefon s aplikací HA (s obrázkem), ostatní notify entity (text).
+- Podmínky: jen dokončené / jen se značkou, nejmenší rozestup, tichý čas s frontou — co přijde v noci, odejde ráno.
+- Hlídání APRS: zprávy pro mou značku, hlídané značky, nové stanice v okruhu (události `elcat_aprs_zprava`, `elcat_aprs_hlidana`).
+- Stav stanice: rádio připojeno, vysílá, teplota Pi, výpadky zvuku, SSTV dnes; zpráva při výpadku stanice nebo rádia.
+- Pravidla dekodérů (kmitočty SSTV a APRS) jako textové entity — dají se měnit i automatizací.
+- SSTV obrázky v panelu Média.
+- Karta na dashboard (Volby → Karta na dashboard): jedna karta nebo celá stránka jako YAML.
+- Oprava v Opravách, když je stanice zastaralá. Potřebuje stanici 1.5.0.
+
 ## 0.2.0
 
 - Ikony APRS stanic stejné jako v ELCAT — na kartě ELCAT i na běžné mapě HA.

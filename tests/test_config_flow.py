@@ -52,6 +52,8 @@ async def test_volby(hass: HomeAssistant, stanice, entry) -> None:
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     r = await hass.config_entries.options.async_init(entry.entry_id)
+    assert r["type"] is FlowResultType.MENU
+    r = await hass.config_entries.options.async_configure(r["flow_id"], {"next_step_id": "mapa"})
     r = await hass.config_entries.options.async_configure(r["flow_id"], {CONF_NA_MAPE: False, CONF_HODIN: 6})
     assert r["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()

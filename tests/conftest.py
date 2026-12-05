@@ -14,7 +14,10 @@ ZAKLAD = "http://stanice.test:8073"
 HESLO = "dlouhe-testovaci-heslo"
 
 DEKODERY = {
-    "verze": "1.3.0",
+    "verze": "1.5.0",
+    "radio": "ftx1", "stavRadia": "connected", "vysila": False, "bezi": 100,
+    "zvuk": {"zapnuto": True, "preteceni": 2, "zahozeno": 0, "dekoderyVynechaly": 0, "chyba": ""},
+    "teplota": 47.2, "sstvDnes": 3,
     "sstv": {"zapnuto": True, "posloucha": True, "kanal": "main", "kmitocetHz": 14230000, "pravidla": "14.230 USB"},
     "aprs": {"zapnuto": True, "posloucha": False, "pravidla": "144.800 FM"},
     "aprsStanic": 2,
@@ -30,6 +33,7 @@ APRS = {
         {"znacka": "OK2BEZ", "naposledy": "2026-12-05T07:55:00Z", "pocet": 1, "stopa": [], "paket": ">status", "cesta": []},
     ],
     "pakety": [],
+    "zpravy": [],
 }
 
 

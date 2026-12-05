@@ -36,6 +36,15 @@
     "step": {
       "init": {
         "title": "ELCAT options",
+        "menu_options": {
+          "mapa": "APRS map",
+          "zpravy": "Messages",
+          "hlidani": "APRS watch",
+          "karta": "Dashboard card"
+        }
+      },
+      "mapa": {
+        "title": "APRS map",
         "data": {
           "na_mape": "Show APRS stations on the HA map",
           "hodin": "Show stations heard within"
@@ -43,6 +52,63 @@
         "data_description": {
           "na_mape": "Stations appear as temporary points on the Map card (source elcat_aprs); no permanent entities are created.",
           "hodin": "Stations not heard for longer disappear."
+        }
+      },
+      "zpravy": {
+        "title": "Messages",
+        "description": "Who gets messages from the station and when. Telegram and the HA phone app get SSTV images; other recipients get text only.",
+        "data": {
+          "prijemci": "Recipients (Telegram and others)",
+          "telefony": "Phones with the HA app",
+          "druhy": "What to send",
+          "jen_hotove": "SSTV: completed images only",
+          "jen_znacka": "SSTV: only with a callsign",
+          "rozestup": "Minimum gap between messages of one kind",
+          "ticho": "Quiet hours",
+          "ticho_od": "Quiet from",
+          "ticho_do": "Quiet until"
+        },
+        "data_description": {
+          "prijemci": "Notify entities. Telegram gets messages in its chat, SSTV as a photo.",
+          "rozestup": "Anything earlier waits and is sent once the gap has passed. 0 = no limit.",
+          "ticho": "Anything arriving in quiet hours waits in a queue and is sent when they end."
+        }
+      },
+      "hlidani": {
+        "title": "APRS watch",
+        "data": {
+          "znacka": "My callsign",
+          "hlidane": "Watched callsigns",
+          "klid": "Watched station again after",
+          "okruh": "Radius for new stations"
+        },
+        "data_description": {
+          "znacka": "APRS messages for this callsign (OK1EL also matches OK1EL-7) are sent as messages.",
+          "hlidane": "Comma separated. A message is sent when one is heard after a pause.",
+          "klid": "How long a pause counts as “heard again”.",
+          "okruh": "A new station closer than this to HA home → message. 0 = off."
+        }
+      },
+      "karta": {
+        "title": "Dashboard card",
+        "description": "A single card is quick to add; a full page has the ELCAT card, HA map, image and station status.",
+        "menu_options": {
+          "karta_jedna": "Single card (Manual card)",
+          "karta_stranka": "Full page (YAML editor)"
+        }
+      },
+      "karta_jedna": {
+        "title": "Single card",
+        "description": "Copy the YAML into a new “Manual” card.",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "karta_stranka": {
+        "title": "Full page",
+        "description": "Add a new view, choose “Edit in YAML” and paste.",
+        "data": {
+          "yaml": "YAML"
         }
       }
     }
@@ -96,11 +162,37 @@
       "aprs_stanic": {
         "name": "APRS stations heard",
         "unit_of_measurement": "stations"
+      },
+      "sstv_dnes": {
+        "name": "SSTV today",
+        "unit_of_measurement": "images"
+      },
+      "teplota_pi": {
+        "name": "Pi temperature"
+      },
+      "vypadky_zvuku": {
+        "name": "Audio dropouts"
       }
     },
     "image": {
       "sstv_obrazek": {
         "name": "SSTV image"
+      }
+    },
+    "binary_sensor": {
+      "radio": {
+        "name": "Radio"
+      },
+      "vysila": {
+        "name": "Transmitting"
+      }
+    },
+    "text": {
+      "sstv_kmitocty": {
+        "name": "SSTV frequencies"
+      },
+      "aprs_kmitocty": {
+        "name": "APRS frequencies"
       }
     }
   },
@@ -133,6 +225,23 @@
     },
     "cesta_nepovolena": {
       "message": "Home Assistant may not write to {cesta} (add it to allowlist_external_dirs)."
+    }
+  },
+  "selector": {
+    "druhy": {
+      "options": {
+        "sstv": "New SSTV image",
+        "aprs_zprava": "APRS message for me",
+        "aprs_hlidana": "Watched station heard",
+        "aprs_okruh": "New station within radius",
+        "stanice": "Station or radio outage"
+      }
+    }
+  },
+  "issues": {
+    "stanice_zastarala": {
+      "title": "ELCAT station needs an update",
+      "description": "{stanice} runs version {verze}, the integration needs at least {potreba} — otherwise some features (messages, station status, decoder rules) do not work.\n\n1. In ELCAT open Settings › Network › Station at the radio and click **Update now**,\n2. or run `sudo elcat-aktualizace ted` on the Pi.\n\nThis issue disappears after the update."
     }
   }
 }

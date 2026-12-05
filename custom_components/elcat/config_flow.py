@@ -13,18 +13,43 @@ from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT
 from homeassistant.core import callback
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
+    BooleanSelector,
+    EntitySelector,
+    EntitySelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     NumberSelectorMode,
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
+    TimeSelector,
 )
 
+from . import karty
 from .api import ElcatChyba, ElcatKlient, ElcatSpatneHeslo
 from .const import (
+    CONF_DRUHY,
+    CONF_HLIDANE,
     CONF_HODIN,
+    CONF_JEN_HOTOVE,
+    CONF_JEN_ZNACKA,
+    CONF_KLID,
     CONF_NA_MAPE,
+    CONF_OKRUH,
+    CONF_PRIJEMCI,
+    CONF_ROZESTUP,
+    CONF_TELEFONY,
+    CONF_TICHO,
+    CONF_TICHO_DO,
+    CONF_TICHO_OD,
+    CONF_ZNACKA,
+    DRUHY_ZPRAV,
+    VYCHOZI_DRUHY,
+    VYCHOZI_KLID,
     DOMAIN,
     VYCHOZI_HODIN,
     VYCHOZI_NA_MAPE,
@@ -108,20 +133,115 @@ class ElcatConfigFlow(ConfigFlow, domain=DOMAIN):
 
 
 class ElcatOptionsFlow(OptionsFlow):
-    """Volby: APRS na mapě HA a jak staré stanice ukazovat."""
+    """Volby: mapa, zprávy, hlídání APRS a karta na dashboard."""
 
     async def async_step_init(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
-        if user_input is not None:
-            return self.async_create_entry(data=user_input)
-        o = self.config_entry.options
+        return self.async_show_menu(step_id="init", menu_options=["mapa", "zpravy", "hlidani", "karta"])
+
+    def _uloz(self, schema: vol.Schema, user_input: dict[str, Any]) -> ConfigFlowResult:
+        """Uloží jen pole tohoto kroku. Vymazané pole z formuláře nepřijde
+        vůbec — bez odebrání starých klíčů by se mazání tiše zahodilo."""
+        klice = {str(k) for k in schema.schema}
+        stare = {k: v for k, v in self.config_entry.options.items() if k not in klice}
+        return self.async_create_entry(data={**stare, **user_input})
+
+    def _formular(self, step_id: str, schema: vol.Schema, **kw: Any) -> ConfigFlowResult:
         return self.async_show_form(
-            step_id="init",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(CONF_NA_MAPE, default=o.get(CONF_NA_MAPE, VYCHOZI_NA_MAPE)): bool,
-                    vol.Required(CONF_HODIN, default=o.get(CONF_HODIN, VYCHOZI_HODIN)): NumberSelector(
-                        NumberSelectorConfig(min=1, max=48, step=1, mode=NumberSelectorMode.BOX, unit_of_measurement="h")
-                    ),
-                }
+            step_id=step_id,
+            data_schema=self.add_suggested_values_to_schema(schema, dict(self.config_entry.options)),
+            **kw,
+        )
+
+    # ------------------------------------------------------------ mapa
+
+    async def async_step_mapa(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_NA_MAPE, default=VYCHOZI_NA_MAPE): bool,
+                vol.Required(CONF_HODIN, default=VYCHOZI_HODIN): NumberSelector(
+                    NumberSelectorConfig(min=1, max=48, step=1, mode=NumberSelectorMode.BOX, unit_of_measurement="h")
+                ),
+            }
+        )
+        if user_input is not None:
+            return self._uloz(schema, user_input)
+        return self._formular("mapa", schema)
+
+    # ------------------------------------------------------------ zprávy
+
+    def _telefony(self) -> list[SelectOptionDict]:
+        """Telefony s aplikací HA (služby notify.mobile_app_…)."""
+        sluzby = self.hass.services.async_services_for_domain("notify")
+        return [
+            SelectOptionDict(value=f"notify.{s}", label=s.removeprefix("mobile_app_").replace("_", " "))
+            for s in sorted(sluzby) if s.startswith("mobile_app_")
+        ]
+
+    async def async_step_zpravy(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        schema = vol.Schema(
+            {
+                vol.Optional(CONF_PRIJEMCI): EntitySelector(EntitySelectorConfig(domain="notify", multiple=True)),
+                vol.Optional(CONF_TELEFONY): SelectSelector(
+                    SelectSelectorConfig(options=self._telefony(), multiple=True, custom_value=True)
+                ),
+                vol.Optional(CONF_DRUHY, default=VYCHOZI_DRUHY): SelectSelector(
+                    SelectSelectorConfig(options=DRUHY_ZPRAV, multiple=True, translation_key="druhy",
+                                         mode=SelectSelectorMode.LIST)
+                ),
+                vol.Optional(CONF_JEN_HOTOVE, default=True): BooleanSelector(),
+                vol.Optional(CONF_JEN_ZNACKA, default=False): BooleanSelector(),
+                vol.Optional(CONF_ROZESTUP, default=0): NumberSelector(
+                    NumberSelectorConfig(min=0, max=240, step=1, mode=NumberSelectorMode.BOX, unit_of_measurement="min")
+                ),
+                vol.Optional(CONF_TICHO, default=False): BooleanSelector(),
+                vol.Optional(CONF_TICHO_OD, default="22:00:00"): TimeSelector(),
+                vol.Optional(CONF_TICHO_DO, default="07:00:00"): TimeSelector(),
+            }
+        )
+        if user_input is not None:
+            return self._uloz(schema, user_input)
+        return self._formular("zpravy", schema)
+
+    # ------------------------------------------------------------ hlídání
+
+    async def async_step_hlidani(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        schema = vol.Schema(
+            {
+                vol.Optional(CONF_ZNACKA): TextSelector(),
+                vol.Optional(CONF_HLIDANE): TextSelector(),
+                vol.Optional(CONF_KLID, default=VYCHOZI_KLID): NumberSelector(
+                    NumberSelectorConfig(min=0, max=48, step=0.5, mode=NumberSelectorMode.BOX, unit_of_measurement="h")
+                ),
+                vol.Optional(CONF_OKRUH, default=0): NumberSelector(
+                    NumberSelectorConfig(min=0, max=500, step=1, mode=NumberSelectorMode.BOX, unit_of_measurement="km")
+                ),
+            }
+        )
+        if user_input is not None:
+            return self._uloz(schema, user_input)
+        return self._formular("hlidani", schema)
+
+    # ------------------------------------------------------------ karta
+
+    async def async_step_karta(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self.async_show_menu(step_id="karta", menu_options=["karta_jedna", "karta_stranka"])
+
+    async def async_step_karta_jedna(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self._vypis("karta_jedna", "karta")
+
+    async def async_step_karta_stranka(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self._vypis("karta_stranka", "stranka")
+
+    def _vypis(self, step_id: str, podoba: str) -> ConfigFlowResult:
+        """YAML ke zkopírování. Dashboard se za uživatele nepřepisuje —
+        kreslí si ho sám. Krok se zavře tlačítkem Zpět."""
+        hodin = int(self.config_entry.options.get(CONF_HODIN, VYCHOZI_HODIN))
+        text = karty.vytvor(self.hass, self.config_entry.entry_id, podoba, hodin)
+        return self.async_show_form(
+            step_id=step_id,
+            data_schema=self.add_suggested_values_to_schema(
+                vol.Schema({vol.Optional("yaml"): TextSelector(TextSelectorConfig(multiline=True))}),
+                {"yaml": text},
             ),
+            last_step=False,
         )

@@ -36,6 +36,15 @@
     "step": {
       "init": {
         "title": "Volby ELCAT",
+        "menu_options": {
+          "mapa": "Mapa APRS",
+          "zpravy": "Zprávy",
+          "hlidani": "Hlídání APRS",
+          "karta": "Karta na dashboard"
+        }
+      },
+      "mapa": {
+        "title": "Mapa APRS",
         "data": {
           "na_mape": "Ukazovat APRS stanice na mapě HA",
           "hodin": "Jak staré stanice ukazovat"
@@ -43,6 +52,63 @@
         "data_description": {
           "na_mape": "Stanice se objeví jako dočasné body na kartě Mapa (zdroj elcat_aprs); nevznikají trvalé entity.",
           "hodin": "Stanice, které se déle neozvaly, zmizí."
+        }
+      },
+      "zpravy": {
+        "title": "Zprávy",
+        "description": "Komu a kdy posílat zprávy ze stanice. Telegram dostane SSTV i s obrázkem, telefon s aplikací HA taky; ostatní příjemci jen text.",
+        "data": {
+          "prijemci": "Příjemci (Telegram a další)",
+          "telefony": "Telefony s aplikací HA",
+          "druhy": "Co posílat",
+          "jen_hotove": "SSTV: jen dokončené obrázky",
+          "jen_znacka": "SSTV: jen se značkou",
+          "rozestup": "Nejmenší rozestup zpráv stejného druhu",
+          "ticho": "Tichý čas",
+          "ticho_od": "Ticho od",
+          "ticho_do": "Ticho do"
+        },
+        "data_description": {
+          "prijemci": "Notify entity. U Telegramu jde zpráva přímo do jeho chatu, SSTV jako fotka.",
+          "rozestup": "Co přijde dřív, počká a odejde po uplynutí rozestupu. 0 = bez omezení.",
+          "ticho": "Co přijde v tichém čase, počká ve frontě a odejde hned po jeho konci."
+        }
+      },
+      "hlidani": {
+        "title": "Hlídání APRS",
+        "data": {
+          "znacka": "Moje značka",
+          "hlidane": "Hlídané značky",
+          "klid": "Hlídaná stanice znovu po",
+          "okruh": "Okruh pro nové stanice"
+        },
+        "data_description": {
+          "znacka": "APRS zprávy pro tuto značku (OK1EL najde i OK1EL-7) přijdou jako zpráva.",
+          "hlidane": "Oddělené čárkou. Ozve-li se po delší pauze, přijde zpráva.",
+          "klid": "Jak dlouhá pauza se počítá jako „znovu se ozval“.",
+          "okruh": "Nová stanice blíž než tohle od domova HA → zpráva. 0 = vypnuto."
+        }
+      },
+      "karta": {
+        "title": "Karta na dashboard",
+        "description": "Jedna karta se vloží rychle, celá stránka obsahuje kartu ELCAT, mapu HA, obrázek a stav stanice.",
+        "menu_options": {
+          "karta_jedna": "Jedna karta (Manuální karta)",
+          "karta_stranka": "Celá stránka (editor YAML)"
+        }
+      },
+      "karta_jedna": {
+        "title": "Jedna karta",
+        "description": "Zkopíruj YAML do nové karty „Manuální“ na dashboardu.",
+        "data": {
+          "yaml": "YAML"
+        }
+      },
+      "karta_stranka": {
+        "title": "Celá stránka",
+        "description": "Přidej nový pohled, v jeho nabídce zvol „Upravit v YAML“ a vlož.",
+        "data": {
+          "yaml": "YAML"
         }
       }
     }
@@ -96,11 +162,37 @@
       "aprs_stanic": {
         "name": "Slyšené APRS stanice",
         "unit_of_measurement": "stanic"
+      },
+      "sstv_dnes": {
+        "name": "SSTV dnes",
+        "unit_of_measurement": "obrázků"
+      },
+      "teplota_pi": {
+        "name": "Teplota Pi"
+      },
+      "vypadky_zvuku": {
+        "name": "Výpadky zvuku"
       }
     },
     "image": {
       "sstv_obrazek": {
         "name": "SSTV obrázek"
+      }
+    },
+    "binary_sensor": {
+      "radio": {
+        "name": "Rádio"
+      },
+      "vysila": {
+        "name": "Vysílá"
+      }
+    },
+    "text": {
+      "sstv_kmitocty": {
+        "name": "Kmitočty SSTV"
+      },
+      "aprs_kmitocty": {
+        "name": "Kmitočty APRS"
       }
     }
   },
@@ -133,6 +225,23 @@
     },
     "cesta_nepovolena": {
       "message": "Do {cesta} Home Assistant nesmí zapisovat (přidej ji do allowlist_external_dirs)."
+    }
+  },
+  "selector": {
+    "druhy": {
+      "options": {
+        "sstv": "Nový SSTV obrázek",
+        "aprs_zprava": "APRS zpráva pro mě",
+        "aprs_hlidana": "Hlídaná stanice se ozvala",
+        "aprs_okruh": "Nová stanice v okruhu",
+        "stanice": "Výpadek stanice nebo rádia"
+      }
+    }
+  },
+  "issues": {
+    "stanice_zastarala": {
+      "title": "Stanice ELCAT potřebuje aktualizovat",
+      "description": "{stanice} má verzi {verze}, integrace potřebuje aspoň {potreba} — jinak některé funkce (zprávy, stav stanice, pravidla dekodérů) nefungují.\n\n1. V ELCAT otevři Nastavení › Síť › Stanice u rádia a klikni na **Aktualizovat teď**,\n2. nebo na Pi spusť `sudo elcat-aktualizace ted`.\n\nPo aktualizaci tahle oprava sama zmizí."
     }
   }
 }

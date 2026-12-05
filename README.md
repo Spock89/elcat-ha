@@ -29,26 +29,33 @@ u rádia) v Home Assistantu.
   vyska: 380         # výška mapy v px
   ```
 
-## SSTV obrázek jako zpráva
+## Zprávy
 
-Při každém novém obrázku vznikne událost `elcat_novy_sstv` (mód, značka,
-čas, kmitočet, jméno souboru). Hotový plán automatizace pro notifikaci do
-telefonu s obrázkem:
+*Nastavení → Zařízení a služby → ELCAT → Konfigurovat → Zprávy*:
 
-[![Importovat plán](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FSpock89%2Felcat-ha%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Felcat%2Fsstv_zprava.yaml)
+- **Příjemci** – notify entity. Telegram dostane zprávu přímo do chatu,
+  SSTV jako fotku. Ostatní (e-mail apod.) jen text.
+- **Telefony s aplikací HA** – notifikace s obrázkem.
+- **Co posílat** – nový SSTV obrázek, APRS zpráva pro mě, hlídaná stanice,
+  nová stanice v okruhu, výpadek stanice nebo rádia.
+- **Podmínky** – jen dokončené obrázky, jen se značkou, nejmenší rozestup,
+  tichý čas. Co přijde v tichém čase, počká ve frontě a odejde po jeho konci
+  (fronta přežije i restart HA).
 
-Pro Telegram, e-mail a jiné služby, které chtějí soubor, je akce
-`elcat.uloz_obrazek` — uloží obrázek (poslední nebo zadaný) do souboru:
+*Hlídání APRS*: moje značka (zprávy pro ni), hlídané značky, okruh od domova
+pro nové stanice.
 
-```yaml
-- action: elcat.uloz_obrazek
-  data:
-    cesta: /config/www/elcat/posledni.png
-- action: telegram_bot.send_photo
-  data:
-    file: /config/www/elcat/posledni.png
-    caption: "SSTV {{ trigger.event.data.mod }}"
-```
+Pro vlastní automatizace jsou události `elcat_novy_sstv`, `elcat_aprs_zprava`
+a `elcat_aprs_hlidana` a akce `elcat.uloz_obrazek` (uloží obrázek do souboru).
+
+## Karta na dashboard
+
+*Konfigurovat → Karta na dashboard* vypíše hotový YAML — jednu kartu,
+nebo celou stránku (karta ELCAT, mapa HA s APRS, obrázek, stav stanice).
+
+## SSTV v Médiích
+
+Všechny obrázky ze stanice jsou i v panelu *Média → ELCAT SSTV*.
 
 ## Instalace
 
@@ -59,7 +66,7 @@ Pro Telegram, e-mail a jiné služby, které chtějí soubor, je akce
    Zadej adresu stanice (např. `dietpi.local`), port webu stanice (obvykle
    `8073`) a heslo stanice.
 
-Stanice musí mít verzi 1.3.0 nebo novější.
+Stanice musí mít verzi 1.5.0 nebo novější (jinak HA ukáže opravu s návodem).
 
 Ikony APRS stanic jsou ze sady [hessu/aprs-symbols](https://github.com/hessu/aprs-symbols)
 (stejné jako v ELCAT); stahují se z internetu.

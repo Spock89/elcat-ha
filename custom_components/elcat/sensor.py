@@ -13,6 +13,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
+from homeassistant.const import EntityCategory, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
@@ -79,6 +80,30 @@ SENZORY: tuple[ElcatSenzorPopis, ...] = (
         atributy=lambda d: {
             "paket": (d.dekodery.get("posledniAPRS") or {}).get("info"),
             "cas": (d.dekodery.get("posledniAPRS") or {}).get("cas"),
+        },
+    ),
+    ElcatSenzorPopis(
+        key="sstv_dnes",
+        state_class=SensorStateClass.TOTAL,
+        hodnota=lambda d: d.dekodery.get("sstvDnes"),
+    ),
+    ElcatSenzorPopis(
+        key="teplota_pi",
+        device_class=SensorDeviceClass.TEMPERATURE,
+        native_unit_of_measurement=UnitOfTemperature.CELSIUS,
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        hodnota=lambda d: d.dekodery.get("teplota"),
+    ),
+    ElcatSenzorPopis(
+        key="vypadky_zvuku",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_category=EntityCategory.DIAGNOSTIC,
+        hodnota=lambda d: (d.dekodery.get("zvuk") or {}).get("preteceni"),
+        atributy=lambda d: {
+            "zahozeno": (d.dekodery.get("zvuk") or {}).get("zahozeno"),
+            "dekodery_vynechaly": (d.dekodery.get("zvuk") or {}).get("dekoderyVynechaly"),
+            "chyba": (d.dekodery.get("zvuk") or {}).get("chyba") or None,
         },
     ),
     ElcatSenzorPopis(
