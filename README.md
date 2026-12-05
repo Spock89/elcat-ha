@@ -1,5 +1,7 @@
 # ELCAT pro Home Assistant
 
+**[Česky](#co-přidá) · [English](#english)**
+
 Přijaté **SSTV obrázky** a **APRS stanice** ze stanice ELCAT (Raspberry Pi
 u rádia) v Home Assistantu.
 
@@ -67,6 +69,7 @@ Všechny obrázky ze stanice jsou i v panelu *Média → ELCAT SSTV*.
    `8073`) a heslo stanice.
 
 Stanice musí mít verzi 1.5.0 nebo novější (jinak HA ukáže opravu s návodem).
+Jak stanici nainstalovat: [ELCAT stanice pro Raspberry Pi](https://github.com/Spock89/elcat-releases/releases/tag/stanice).
 
 Ikony APRS stanic jsou ze sady [hessu/aprs-symbols](https://github.com/hessu/aprs-symbols)
 (stejné jako v ELCAT); stahují se z internetu.
@@ -78,3 +81,91 @@ Ikony APRS stanic jsou ze sady [hessu/aprs-symbols](https://github.com/hessu/apr
 
 Na kterých kmitočtech a módech dekodéry na stanici poslouchají, se nastavuje
 na webové stránce stanice (pravidla `sstv_kmitocty` a `aprs_kmitocty`).
+
+---
+
+## English
+
+**SSTV images** and **APRS stations** received by an ELCAT station
+(a Raspberry Pi next to the radio) in Home Assistant. The integration's
+user interface is in Czech.
+
+### What it adds
+
+- **SSTV image** – the latest received picture (`image` entity).
+- **Sensors** – SSTV and APRS decoder state (listening / idle / off),
+  time of the last SSTV, last APRS station, number of stations heard.
+- **APRS on the standard map** (optional) – every station with a position
+  as a temporary point on the *Map* card. The points are not permanent
+  entities: they are not written to the registry and disappear on their
+  own a few hours after the last packet. Add them to the card like this:
+
+  ```yaml
+  type: map
+  geo_location_sources:
+    - elcat_aprs
+  ```
+
+- **ELCAT card** – APRS map with tracks and an SSTV gallery. It loads by
+  itself, just add it to a dashboard:
+
+  ```yaml
+  type: custom:elcat-card
+  zobrazit: oba      # oba (both) | aprs | sstv
+  hodin: 6           # how old APRS stations to show (hours)
+  obrazku: 12        # number of SSTV images in the gallery
+  vyska: 380         # map height in px
+  ```
+
+### Notifications
+
+*Settings → Devices & services → ELCAT → Configure → Zprávy*:
+
+- **Recipients** – notify entities. Telegram gets the message straight in
+  the chat, SSTV as a photo. Others (e-mail etc.) get text only.
+- **Phones with the HA app** – notifications with the picture.
+- **What to send** – new SSTV image, APRS message for me, watched station,
+  new station within a radius, station or radio outage.
+- **Conditions** – only finished images, only with a callsign, minimum gap,
+  quiet hours. Anything that arrives during quiet hours waits in a queue
+  and is sent when they end (the queue survives an HA restart).
+
+*APRS watch*: my callsign (messages to it), watched callsigns, radius
+around home for new stations.
+
+For your own automations there are the events `elcat_novy_sstv`,
+`elcat_aprs_zprava` and `elcat_aprs_hlidana`, and the action
+`elcat.uloz_obrazek` (saves an image to a file).
+
+### Dashboard card
+
+*Configure → Karta na dashboard* prints ready-made YAML – a single card or
+a whole view (ELCAT card, HA map with APRS, image, station status).
+
+### SSTV in Media
+
+All images from the station are also in *Media → ELCAT SSTV*.
+
+### Installation
+
+1. HACS → three dots → *Custom repositories* → this repository's URL,
+   category *Integration*.
+2. Find **ELCAT**, download it and restart Home Assistant.
+3. *Settings → Devices & services → Add integration → ELCAT*.
+   Enter the station address (e.g. `dietpi.local`), the station web port
+   (usually `8073`) and the station password.
+
+The station must be version 1.5.0 or newer (otherwise HA shows a repair
+with instructions). How to install the station:
+[ELCAT station for Raspberry Pi](https://github.com/Spock89/elcat-releases/releases/tag/stanice).
+
+APRS station icons come from [hessu/aprs-symbols](https://github.com/hessu/aprs-symbols)
+(the same as in ELCAT) and are loaded from the internet.
+
+### Options
+
+- **Show APRS stations on the HA map** – turns the Map points on/off.
+- **How old stations to show** – in hours.
+
+Which frequencies and modes the decoders listen on is set on the station's
+web page (rules `sstv_kmitocty` and `aprs_kmitocty`).
