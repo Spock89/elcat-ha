@@ -6,10 +6,11 @@ https vs. http). Proto data jdou přes HA — s jeho přihlášením.
 
 from __future__ import annotations
 
+import asyncio
 from http import HTTPStatus
 import re
 
-from aiohttp import web
+from aiohttp import WSMsgType, web
 
 from homeassistant.components.http import HomeAssistantView
 from homeassistant.config_entries import ConfigEntryState
@@ -19,6 +20,10 @@ from .api import ElcatChyba
 from .const import DOMAIN
 from .coordinator import ElcatKoordinator
 from .symboly import async_ikona
+from .zvuk import ticho, wav_hlavicka
+
+# Jak dlouhá mezera ve zvuku se ještě čeká, než se doplní tichem.
+_MEZERA_S = 0.3
 
 _JMENO_OBRAZKU = re.compile(r"^[A-Za-z0-9_\-.]+\.png$")
 
@@ -43,6 +48,8 @@ def async_registruj_pohledy(hass: HomeAssistant) -> None:
     hass.http.register_view(ElcatSSTVObrazekView)
     hass.http.register_view(ElcatSSTVObrazekStaniceView)
     hass.http.register_view(ElcatSymbolView)
+    hass.http.register_view(ElcatPoslechView)
+    hass.http.register_view(ElcatProudView)
     data["pohledy"] = True
 
 
@@ -145,3 +152,80 @@ class ElcatSymbolView(HomeAssistantView):
             return web.Response(status=HTTPStatus.NOT_FOUND)
         return web.Response(body=png, content_type="image/png",
                             headers={"Cache-Control": "public, max-age=604800"})
+
+
+class ElcatPoslechView(HomeAssistantView):
+    """Zvuk z rádia pro stránku ELCAT (WebSocket, otevírá se podepsanou adresou).
+
+    Zprávy jsou stejné jako u stanice: zvuk v datových rámcích, textem povely
+    vysílání („ptt1“ / „ptt0“) a odpovědi („tx1“ / „tx0 důvod“). Vysílat z HA
+    zatím nejde, proto se na „ptt1“ odpovídá odmítnutím; až půjde, přibude jen
+    předání stanici a stránka se spojením nic nezmění.
+    """
+
+    url = "/api/elcat/poslech/{entry_id}"
+    name = "api:elcat:poslech"
+
+    async def get(self, request: web.Request, entry_id: str) -> web.StreamResponse:
+        k = _koordinator(request.app["hass"], entry_id)
+        if k is None:
+            return web.Response(status=HTTPStatus.NOT_FOUND)
+        ws = web.WebSocketResponse(heartbeat=30, compress=False)
+        await ws.prepare(request)
+        p = k.zvuk.pridej()
+
+        async def posilej() -> None:
+            while (data := await p.dalsi()) is not None:
+                await ws.send_bytes(data)
+            await ws.close()
+
+        uloha = asyncio.create_task(posilej())
+        try:
+            async for zprava in ws:
+                if zprava.type is WSMsgType.TEXT and zprava.data == "ptt1":
+                    await ws.send_str("tx0 vysílání z Home Assistantu není zapnuté")
+        finally:
+            k.zvuk.odeber(p)
+            uloha.cancel()
+            await asyncio.gather(uloha, return_exceptions=True)
+        return ws
+
+
+class ElcatProudView(HomeAssistantView):
+    """Zvuk z rádia jako nekonečný WAV pro přehrávače (Music Assistant aj.)."""
+
+    url = "/api/elcat/proud/{entry_id}/radio.wav"
+    name = "api:elcat:proud"
+
+    async def get(self, request: web.Request, entry_id: str) -> web.StreamResponse:
+        k = _koordinator(request.app["hass"], entry_id)
+        if k is None:
+            return web.Response(status=HTTPStatus.NOT_FOUND)
+        nazev = k.config_entry.title
+        odpoved = web.StreamResponse(
+            headers={
+                "Content-Type": "audio/wav",
+                "Cache-Control": "no-store",
+                # Podle ní Music Assistant pozná živé vysílání (ne skladbu).
+                "icy-name": nazev.encode("ascii", "ignore").decode(),
+            }
+        )
+        await odpoved.prepare(request)
+        p = k.zvuk.pridej()
+        try:
+            await odpoved.write(wav_hlavicka(nazev))
+            while True:
+                try:
+                    async with asyncio.timeout(_MEZERA_S):
+                        data = await p.dalsi()
+                except TimeoutError:
+                    # Výpadek spojení se stanicí: ticho, ať přehrávač neskončí.
+                    data = ticho(_MEZERA_S)
+                if data is None:
+                    break
+                await odpoved.write(data)
+        except ConnectionError:
+            pass  # přehrávač skončil
+        finally:
+            k.zvuk.odeber(p)
+        return odpoved

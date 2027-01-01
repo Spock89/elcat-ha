@@ -1,4 +1,4 @@
-"""SSTV obrázky ze stanice v panelu Média (celá historie, bez karty)."""
+"""Živý poslech rádia a SSTV obrázky ze stanice v panelu Média."""
 
 from __future__ import annotations
 
@@ -29,10 +29,14 @@ def _adresa(entry_id: str, soubor: str) -> str:
     return f"/api/elcat/sstv/stanice/{entry_id}/{soubor}"
 
 
-class ElcatMedia(MediaSource):
-    """Stanice → seznam obrázků."""
+# Položka „živý poslech“ (jméno obrázku končí .png, splést se nemůžou).
+RADIO = "radio"
 
-    name = "ELCAT SSTV"
+
+class ElcatMedia(MediaSource):
+    """Stanice → živý poslech a seznam obrázků."""
+
+    name = "ELCAT"
 
     def __init__(self, hass: HomeAssistant) -> None:
         super().__init__(DOMAIN)
@@ -45,6 +49,8 @@ class ElcatMedia(MediaSource):
         entry_id, _, soubor = (item.identifier or "").partition("/")
         if not soubor:
             raise Unresolvable("Neznámý obrázek")
+        if soubor == RADIO:
+            return PlayMedia(f"/api/elcat/proud/{entry_id}/radio.wav", "audio/wav")
         return PlayMedia(_adresa(entry_id, soubor), "image/png")
 
     async def async_browse_media(self, item: MediaSourceItem) -> BrowseMediaSource:
@@ -73,7 +79,12 @@ class ElcatMedia(MediaSource):
             obrazky = (await entry.runtime_data.klient.sstv(300)).get("obrazky", [])
         except ElcatChyba as err:
             raise BrowseError(f"Stanice neodpovídá: {err}") from err
-        deti = []
+        deti = [
+            BrowseMediaSource(
+                domain=DOMAIN, identifier=f"{entry.entry_id}/{RADIO}", media_class=MediaClass.MUSIC,
+                media_content_type="audio/wav", title="Rádio živě", can_play=True, can_expand=False,
+            )
+        ]
         for o in obrazky:
             cas = dt_util.parse_datetime(o.get("cas") or "")
             popis = " · ".join(

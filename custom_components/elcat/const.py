@@ -18,6 +18,18 @@ ZDROJ_APRS = "elcat_aprs"
 
 KARTA_URL = "/elcat/elcat-card.js"
 
+# Stránka v postranním panelu.
+PANEL_URL = "/elcat/elcat-panel.js"
+PANEL_CESTA = "elcat"
+PANEL_PRVEK = "elcat-panel"
+
+# Jak často číst stav rádia, když se na něj někdo dívá.
+INTERVAL_RADIA = 1.0
+
+# Zvuk z rádia, jak ho posílá stanice.
+ZVUK_KMITOCET = 16000
+ZVUK_RAMEC_S = 0.04
+
 # Událost při novém SSTV obrázku.
 UDALOST_SSTV = "elcat_novy_sstv"
 SLUZBA_ULOZ = "uloz_obrazek"

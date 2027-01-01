@@ -31,6 +31,21 @@ u rádia) v Home Assistantu.
   vyska: 380         # výška mapy v px
   ```
 
+## Stránka ELCAT
+
+V postranním panelu přibude **ELCAT** (pro všechny stanice jedna stránka):
+
+- **Rádio** – kmitočet, druhý VFO, mód, S-metr, napájení, vysílání.
+- **Ladění** – po krocích, zadáním kmitočtu nebo kolečkem myši nad číslicí; mód, VFO A/B
+  a výkon. **Ovládat jde, jen když ke stanici není přihlášený žádný ELCAT** a rádio
+  nevysílá – stránka vždy píše, proč je ovládání zamčené. Povely smí posílat jen správce HA.
+- **Poslech** – přímo v prohlížeči, i přes internet (zvuk jde přes Home Assistant),
+  nebo na vybraném přehrávači, třeba z Music Assistantu. Na přehrávači zvuk začne
+  po několika sekundách a zůstává zpožděný; na ladění podle sluchu je poslech v prohlížeči.
+- **APRS a SSTV** – stejná karta jako níže.
+
+Hlasem se z Home Assistantu zatím vysílat nedá.
+
 ## Zprávy
 
 *Nastavení → Zařízení a služby → ELCAT → Konfigurovat → Zprávy*:
@@ -59,9 +74,9 @@ a `elcat_aprs_hlidana` a akce `elcat.uloz_obrazek` (uloží obrázek do souboru)
 *Konfigurovat → Karta na dashboard* vypíše hotový YAML — jednu kartu,
 nebo celou stránku (karta ELCAT, mapa HA s APRS, obrázek, stav stanice).
 
-## SSTV v Médiích
+## V Médiích
 
-Všechny obrázky ze stanice jsou i v panelu *Média → ELCAT SSTV*.
+V panelu *Média → ELCAT* je živý poslech rádia a všechny SSTV obrázky ze stanice.
 
 ## Instalace
 
@@ -96,6 +111,9 @@ user interface is in Czech.
 
 ### What it adds
 
+- **ELCAT page** in the sidebar – radio state, tuning, mode, VFO and power, listening
+  in the browser or on a media player (e.g. Music Assistant). Control works only while
+  no ELCAT app is logged in to the station; otherwise the page is listen-only.
 - **SSTV image** – the latest received picture (`image` entity).
 - **Sensors** – SSTV and APRS decoder state (listening / idle / off),
   time of the last SSTV, last APRS station, number of stations heard.
@@ -152,7 +170,7 @@ a whole view (ELCAT card, HA map with APRS, image, station status).
 
 ### SSTV in Media
 
-All images from the station are also in *Media → ELCAT SSTV*.
+*Media → ELCAT* holds live radio audio and all SSTV images from the station.
 
 ### Installation
 

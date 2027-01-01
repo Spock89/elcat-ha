@@ -31,7 +31,9 @@ from .const import (
     VYCHOZI_HODIN,
     VYCHOZI_KLID,
 )
+from .radio import Radio
 from .zpravy import Posilac, Zprava, text_aprs_zprava, text_hlidana, text_okruh, text_sstv
+from .zvuk import Zvuk
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -78,6 +80,8 @@ class ElcatKoordinator(DataUpdateCoordinator[ElcatData]):
         super().__init__(hass, _LOGGER, config_entry=entry, name=DOMAIN, update_interval=INTERVAL)
         self.klient = klient
         self.posilac = Posilac(hass, entry, klient)
+        self.radio = Radio(hass, entry, klient)
+        self.zvuk = Zvuk(hass, entry, klient)
         self._prvni = True
         self._posledni_sstv: str | None = None
         # Viděné APRS zprávy v pořadí příchodu (dict drží pořadí — ořez bere nejstarší).

@@ -1,5 +1,12 @@
 # Změny
 
+## 0.4.0
+
+- Nová stránka **ELCAT** v postranním panelu: kmitočet, druhý VFO, mód, S-metr, napájení a vysílání rádia u stanice; pod tím APRS a SSTV.
+- Ovládání rádia z HA: ladění (kroky, zadání kmitočtu, kolečko myši nad číslicí), mód, VFO A/B, výkon. Jde jen tehdy, když ke stanici není přihlášený žádný ELCAT a rádio zrovna nevysílá; ovládat smí správce HA, poslouchat každý přihlášený.
+- Poslech rádia v prohlížeči přes Home Assistant a tlačítko „Hrát“ pro přehrávače (Music Assistant i jiné). Na stanici jde vždy jedno spojení, ať poslouchá kdokoli.
+- V Médiích je vedle SSTV i položka „Rádio živě“.
+
 ## 0.3.2
 
 - Telegram v novějších Home Assistantech: příjemce se předává jako notify entita (`entity_id`) — parametr `target` HA odstranil, a proto zprávy do Telegramu vůbec neodcházely. Starší HA dál fungují (záložní tvar `chat_id` / `target`).

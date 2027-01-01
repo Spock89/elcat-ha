@@ -191,8 +191,9 @@ async def test_media(hass: HomeAssistant, stanice, entry) -> None:
     assert await hass.config_entries.async_setup(entry.entry_id)
     await hass.async_block_till_done()
     obsah = await media_source.async_browse_media(hass, "media-source://elcat")
-    assert obsah.children[0].identifier.endswith("20261205-080000_Scottie1.png")
-    hra = await media_source.async_resolve_media(hass, obsah.children[0].media_content_id, None)
+    assert obsah.children[0].identifier == f"{entry.entry_id}/radio"
+    assert obsah.children[1].identifier.endswith("20261205-080000_Scottie1.png")
+    hra = await media_source.async_resolve_media(hass, obsah.children[1].media_content_id, None)
     # Stanice v cestě (ne v dotazu), aby HA adresu podepsal a obrázek se načetl.
     assert hra.url.startswith(f"/api/elcat/sstv/stanice/{entry.entry_id}/20261205-080000_Scottie1.png")
     from homeassistant.components.media_player import async_process_play_media_url
