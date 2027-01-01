@@ -37,6 +37,10 @@ APRS = {
 }
 
 
+STAV = {"radio": "ftx1", "stavRadia": "connected", "vysila": False, "ovladani": True, "klienti": [],
+        "kmitocetA": 14230000, "kmitocetB": 144800000, "vfo": "A", "mod": "USB", "napeti": 13.8}
+
+
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations):
     """Povolit custom_components v testech."""
@@ -47,6 +51,7 @@ def auto_enable_custom_integrations(enable_custom_integrations):
 def stanice(aioclient_mock):
     """Falešná stanice, která odpovídá jako skutečná."""
     aioclient_mock.get(f"{ZAKLAD}/api/dekodery", json=DEKODERY)
+    aioclient_mock.get(f"{ZAKLAD}/api/stav", json=STAV)
     aioclient_mock.get(f"{ZAKLAD}/api/aprs", json=APRS)
     aioclient_mock.get(f"{ZAKLAD}/api/sstv", json={"obrazky": [DEKODERY["posledniSSTV"]]})
     aioclient_mock.get(f"{ZAKLAD}/sstv/20261205-080000_Scottie1.png", content=b"\x89PNG-test")

@@ -1,3 +1,40 @@
+naladit:
+  fields:
+    kmitocet:
+      example: 14.230
+      selector:
+        number:
+          min: 0.030001
+          max: 1999.999999
+          step: any
+          mode: box
+          unit_of_measurement: MHz
+    mod:
+      example: USB
+      selector:
+        select:
+          options:
+            - "LSB"
+            - "USB"
+            - "CW"
+            - "CW-R"
+            - "AM"
+            - "FM"
+            - "FM-N"
+            - "DATA-L"
+            - "DATA-U"
+            - "RTTY"
+    vfo:
+      example: A
+      selector:
+        select:
+          options:
+            - "A"
+            - "B"
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: elcat
 uloz_obrazek:
   fields:
     cesta:

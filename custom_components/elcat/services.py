@@ -1,4 +1,4 @@
-"""Akce ELCAT: uložit SSTV obrázek do souboru (pro poslání zprávou)."""
+"""Akce ELCAT: naladit rádio, uložit SSTV obrázek, zkušební zpráva."""
 
 from __future__ import annotations
 
@@ -10,9 +10,11 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall, ServiceResponse, SupportsResponse
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 import homeassistant.helpers.config_validation as cv
+from homeassistant.helpers.service import async_register_admin_service
 
 from .api import ElcatChyba
-from .const import DOMAIN, SLUZBA_TEST, SLUZBA_ULOZ
+from .const import DOMAIN, MODY, SLUZBA_NALADIT, SLUZBA_TEST, SLUZBA_ULOZ
+from .radio import RadioZamceno
 from .zpravy import Zprava, text_sstv
 
 SCHEMA = vol.Schema(
@@ -23,6 +25,18 @@ SCHEMA = vol.Schema(
     }
 )
 
+
+SCHEMA_NALADIT = vol.All(
+    vol.Schema(
+        {
+            vol.Optional("kmitocet"): vol.All(vol.Coerce(float), vol.Range(min=0.030001, max=1999.999999)),
+            vol.Optional("mod"): vol.In(MODY),
+            vol.Optional("vfo"): vol.In(["A", "B"]),
+            vol.Optional("config_entry_id"): cv.string,
+        }
+    ),
+    cv.has_at_least_one_key("kmitocet", "mod", "vfo"),
+)
 
 SCHEMA_TEST = vol.Schema({vol.Optional("config_entry_id"): cv.string})
 
@@ -38,6 +52,30 @@ def async_registruj_sluzby(hass: HomeAssistant) -> None:
     """Zaregistruje akce (jednou pro všechny stanice)."""
     if hass.services.has_service(DOMAIN, SLUZBA_ULOZ):
         return
+
+    async def naladit(call: ServiceCall) -> None:
+        """Nejdřív VFO, pak kmitočet a nakonec mód: s pásmem si rádio mód samo mění."""
+        k = _koordinator(hass, call.data.get("config_entry_id"))
+        povely = []
+        if vfo := call.data.get("vfo"):
+            povely.append({"povel": "vfo", "vfo": vfo})
+        if (mhz := call.data.get("kmitocet")) is not None:
+            povely.append({"povel": "kmitocet", "hz": round(mhz * 1_000_000)})
+        if mod := call.data.get("mod"):
+            povely.append({"povel": "mod", "mod": mod})
+        try:
+            for povel in povely:
+                await k.radio.povel(povel)
+        except RadioZamceno as err:
+            raise ServiceValidationError(translation_domain=DOMAIN, translation_key=f"zamek_{err.duvod}") from err
+        except ElcatChyba as err:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="povel_nevysel", translation_placeholders={"chyba": str(err)}
+            ) from err
+        await k.async_request_refresh()
+
+    # Automatizace smí; uživatel, který není správce, ne (stejně jako na stránce).
+    async_register_admin_service(hass, DOMAIN, SLUZBA_NALADIT, naladit, schema=SCHEMA_NALADIT)
 
     async def test(call: ServiceCall) -> ServiceResponse:
         """Pošle zkušební zprávu s posledním SSTV obrázkem všem příjemcům — hned,

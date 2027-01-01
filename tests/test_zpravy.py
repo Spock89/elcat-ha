@@ -17,7 +17,7 @@ from pytest_homeassistant_custom_component.common import async_capture_events, a
 
 from custom_components.elcat.symboly import ADRESA
 
-from .conftest import APRS, DEKODERY, ZAKLAD
+from .conftest import APRS, DEKODERY, ZAKLAD, STAV
 
 
 async def _nastav(hass: HomeAssistant, entry) -> None:
@@ -28,6 +28,7 @@ async def _nastav(hass: HomeAssistant, entry) -> None:
 
 async def test_udalost_noveho_sstv(hass: HomeAssistant, aioclient_mock, entry) -> None:
     aioclient_mock.get(f"{ZAKLAD}/api/dekodery", json=DEKODERY)
+    aioclient_mock.get(f"{ZAKLAD}/api/stav", json=STAV)
     aioclient_mock.get(f"{ZAKLAD}/api/aprs", json=APRS)
     udalosti = async_capture_events(hass, "elcat_novy_sstv")
     await _nastav(hass, entry)
@@ -36,6 +37,7 @@ async def test_udalost_noveho_sstv(hass: HomeAssistant, aioclient_mock, entry) -
     novy = {**DEKODERY, "posledniSSTV": {**DEKODERY["posledniSSTV"], "soubor": "20261205-090000_PD120.png", "mod": "PD 120"}}
     aioclient_mock.clear_requests()
     aioclient_mock.get(f"{ZAKLAD}/api/dekodery", json=novy)
+    aioclient_mock.get(f"{ZAKLAD}/api/stav", json=STAV)
     aioclient_mock.get(f"{ZAKLAD}/api/aprs", json=APRS)
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=30))
     await hass.async_block_till_done()

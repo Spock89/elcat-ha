@@ -20,12 +20,13 @@ from custom_components.elcat import karty
 from custom_components.elcat.coordinator import shoda_znacky
 from custom_components.elcat.zpravy import v_tichu
 
-from .conftest import APRS, DEKODERY, ZAKLAD
+from .conftest import APRS, DEKODERY, ZAKLAD, STAV
 
 
 def _odpovedi(mock, dekodery=None, aprs=None) -> None:
     mock.clear_requests()
     mock.get(f"{ZAKLAD}/api/dekodery", json=dekodery or DEKODERY)
+    mock.get(f"{ZAKLAD}/api/stav", json=STAV)
     mock.get(f"{ZAKLAD}/api/aprs", json=aprs or APRS)
     mock.get(f"{ZAKLAD}/sstv/20261205-090000_PD120.png", content=b"\x89PNG-novy")
 

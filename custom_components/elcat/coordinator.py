@@ -47,6 +47,8 @@ class ElcatData:
 
     dekodery: dict[str, Any]
     aprs: dict[str, Any]
+    # Stav rádia z /api/stav (kmitočet, mód, připojené ELCATy).
+    stav: dict[str, Any]
 
 
 type ElcatConfigEntry = ConfigEntry[ElcatKoordinator]
@@ -104,6 +106,7 @@ class ElcatKoordinator(DataUpdateCoordinator[ElcatData]):
         try:
             dekodery = await self.klient.dekodery()
             aprs = await self.klient.aprs(self.hodin)
+            stav = await self.klient.stav()
         except ElcatSpatneHeslo as err:
             raise ConfigEntryAuthFailed from err
         except ElcatChyba as err:
@@ -119,7 +122,7 @@ class ElcatKoordinator(DataUpdateCoordinator[ElcatData]):
         await self._novinky(dekodery, aprs, prvni)
         self._kontrola_verze(dekodery.get("verze"))
         await self.posilac.async_odesli_frontu()
-        return ElcatData(dekodery=dekodery, aprs=aprs)
+        return ElcatData(dekodery=dekodery, aprs=aprs, stav=stav)
 
     async def _nezdar(self) -> None:
         self._nezdaru += 1

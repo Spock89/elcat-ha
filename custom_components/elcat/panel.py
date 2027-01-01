@@ -15,11 +15,9 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.loader import async_get_integration
 
 from .api import ElcatChyba, ElcatOdmitnuto
-from .const import DOMAIN, PANEL_CESTA, PANEL_PRVEK, PANEL_URL
+from .const import DOMAIN, MODY, PANEL_CESTA, PANEL_PRVEK, PANEL_URL
 from .coordinator import ElcatKoordinator
 from .radio import RadioZamceno
-
-MODY = ["LSB", "USB", "CW", "CW-R", "AM", "FM", "FM-N", "DATA-L", "DATA-U", "RTTY"]
 
 
 async def async_pridej_panel(hass: HomeAssistant) -> None:

@@ -1,5 +1,11 @@
 # Změny
 
+## 0.5.0
+
+- Nové entity: kmitočet a mód aktivního VFO, napájení rádia ve voltech a „Připojený ELCAT“ (dokud je zapnuto, z HA rádio ovládat nejde).
+- Rádio jako přehrávač („Poslech“): jako zdroj se zvolí reproduktor a tlačítkem se na něm poslech zapne nebo vypne, i z automatizace.
+- Nová akce „Naladit“ (`elcat.naladit`): kmitočet, mód a VFO. Platí stejné pravidlo jako na stránce — jen když není přihlášený žádný ELCAT a rádio nevysílá.
+
 ## 0.4.0
 
 - Nová stránka **ELCAT** v postranním panelu: kmitočet, druhý VFO, mód, S-metr, napájení a vysílání rádia u stanice; pod tím APRS a SSTV.

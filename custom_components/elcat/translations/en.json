@@ -172,6 +172,15 @@
       },
       "vypadky_zvuku": {
         "name": "Audio dropouts"
+      },
+      "kmitocet": {
+        "name": "Frequency"
+      },
+      "mod": {
+        "name": "Mode"
+      },
+      "napajeni": {
+        "name": "Radio supply voltage"
       }
     },
     "image": {
@@ -185,6 +194,9 @@
       },
       "vysila": {
         "name": "Transmitting"
+      },
+      "elcat": {
+        "name": "ELCAT connected"
       }
     },
     "text": {
@@ -193,6 +205,11 @@
       },
       "aprs_kmitocty": {
         "name": "APRS frequencies"
+      }
+    },
+    "media_player": {
+      "poslech": {
+        "name": "Listening"
       }
     }
   },
@@ -224,6 +241,28 @@
           "description": "Which ELCAT station; empty = the first one."
         }
       }
+    },
+    "naladit": {
+      "name": "Tune",
+      "description": "Tunes the radio. Works only while no ELCAT app is logged in to the station and the radio is not transmitting.",
+      "fields": {
+        "kmitocet": {
+          "name": "Frequency",
+          "description": "In MHz, e.g. 14.230."
+        },
+        "mod": {
+          "name": "Mode",
+          "description": "Set after tuning, because the radio changes the mode with the band."
+        },
+        "vfo": {
+          "name": "VFO",
+          "description": "Switch to this VFO first."
+        },
+        "config_entry_id": {
+          "name": "Station",
+          "description": "Which ELCAT station; empty = the first one."
+        }
+      }
     }
   },
   "exceptions": {
@@ -238,6 +277,27 @@
     },
     "nejsou_prijemci": {
       "message": "No message recipients are configured (Configure → Messages)."
+    },
+    "zamek_elcat": {
+      "message": "The radio is controlled by ELCAT; it cannot be tuned from Home Assistant."
+    },
+    "zamek_vysila": {
+      "message": "The radio is transmitting; not tuning."
+    },
+    "zamek_radio": {
+      "message": "The radio is not connected to the station."
+    },
+    "zamek_vypnuto": {
+      "message": "Control is disabled in the station settings."
+    },
+    "povel_nevysel": {
+      "message": "The command failed: {chyba}"
+    },
+    "neznamy_reproduktor": {
+      "message": "Unknown player: {nazev}"
+    },
+    "neni_reproduktor": {
+      "message": "First choose (as the source) a player to play the radio on."
     }
   },
   "selector": {

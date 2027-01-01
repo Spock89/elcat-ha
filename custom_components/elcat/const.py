@@ -26,6 +26,9 @@ PANEL_PRVEK = "elcat-panel"
 # Jak často číst stav rádia, když se na něj někdo dívá.
 INTERVAL_RADIA = 1.0
 
+# Druhy provozu, které stanice umí nastavit.
+MODY = ["LSB", "USB", "CW", "CW-R", "AM", "FM", "FM-N", "DATA-L", "DATA-U", "RTTY"]
+
 # Zvuk z rádia, jak ho posílá stanice.
 ZVUK_KMITOCET = 16000
 ZVUK_RAMEC_S = 0.04
@@ -33,6 +36,7 @@ ZVUK_RAMEC_S = 0.04
 # Událost při novém SSTV obrázku.
 UDALOST_SSTV = "elcat_novy_sstv"
 SLUZBA_ULOZ = "uloz_obrazek"
+SLUZBA_NALADIT = "naladit"
 SLUZBA_TEST = "zkusebni_zprava"
 
 # Zprávy

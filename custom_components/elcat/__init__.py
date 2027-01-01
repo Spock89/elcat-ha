@@ -23,6 +23,7 @@ PLATFORMS = [
     Platform.BINARY_SENSOR,
     Platform.GEO_LOCATION,
     Platform.IMAGE,
+    Platform.MEDIA_PLAYER,
     Platform.SENSOR,
     Platform.TEXT,
 ]

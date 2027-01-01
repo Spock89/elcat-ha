@@ -46,6 +46,22 @@ V postranním panelu přibude **ELCAT** (pro všechny stanice jedna stránka):
 
 Hlasem se z Home Assistantu zatím vysílat nedá.
 
+## Automatizace
+
+Entity rádia: **kmitočet**, **mód**, **napájení rádia**, **připojený ELCAT** a přehrávač **Poslech**
+(zdroj = reproduktor, na kterém má rádio hrát). Čtou se každých 20 s.
+
+Akce `elcat.naladit` přeladí rádio, třeba večer na SSTV:
+
+```yaml
+action: elcat.naladit
+data:
+  kmitocet: 14.230
+  mod: USB
+```
+
+Když ke stanici je přihlášený ELCAT nebo rádio vysílá, akce skončí chybou a nic nezmění.
+
 ## Zprávy
 
 *Nastavení → Zařízení a služby → ELCAT → Konfigurovat → Zprávy*:
@@ -111,6 +127,8 @@ user interface is in Czech.
 
 ### What it adds
 
+- **Radio entities** – frequency, mode, supply voltage, ELCAT connected, and a *Listening*
+  media player (its source is the speaker to play on). Action `elcat.naladit` tunes the radio.
 - **ELCAT page** in the sidebar – radio state, tuning, mode, VFO and power, listening
   in the browser or on a media player (e.g. Music Assistant). Control works only while
   no ELCAT app is logged in to the station; otherwise the page is listen-only.

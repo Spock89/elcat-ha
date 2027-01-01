@@ -11,7 +11,7 @@ from homeassistant.util import dt as dt_util
 
 from pytest_homeassistant_custom_component.common import async_fire_time_changed
 
-from .conftest import APRS, DEKODERY, ZAKLAD
+from .conftest import APRS, DEKODERY, ZAKLAD, STAV
 
 
 async def _nastav(hass: HomeAssistant, entry) -> None:
@@ -43,6 +43,7 @@ async def test_obrazek(hass: HomeAssistant, stanice, entry, hass_client) -> None
 
 async def test_body_na_mape(hass: HomeAssistant, aioclient_mock, entry) -> None:
     aioclient_mock.get(f"{ZAKLAD}/api/dekodery", json=DEKODERY)
+    aioclient_mock.get(f"{ZAKLAD}/api/stav", json=STAV)
     aioclient_mock.get(f"{ZAKLAD}/api/aprs", json=APRS)
     await _nastav(hass, entry)
     body = hass.states.async_entity_ids("geo_location")
@@ -55,6 +56,7 @@ async def test_body_na_mape(hass: HomeAssistant, aioclient_mock, entry) -> None:
     # Stanice zmizí ze stanice → zmizí i z mapy.
     aioclient_mock.clear_requests()
     aioclient_mock.get(f"{ZAKLAD}/api/dekodery", json=DEKODERY)
+    aioclient_mock.get(f"{ZAKLAD}/api/stav", json=STAV)
     aioclient_mock.get(f"{ZAKLAD}/api/aprs", json={"stanice": [], "pakety": []})
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=30))
     await hass.async_block_till_done()

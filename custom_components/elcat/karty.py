@@ -44,7 +44,7 @@ def karta_mapa(hodin: int) -> str:
 
 def karta_stav(e: dict[str, str]) -> str:
     radky = ["type: entities", "title: Stanice ELCAT", "entities:"]
-    for k in ("radio", "vysila", "dekoder_sstv", "sstv_kmitocty", "dekoder_aprs", "aprs_kmitocty",
+    for k in ("radio", "elcat", "kmitocet", "mod", "napajeni", "vysila", "poslech", "dekoder_sstv", "sstv_kmitocty", "dekoder_aprs", "aprs_kmitocty",
               "posledni_sstv", "sstv_dnes", "posledni_aprs", "aprs_stanic", "teplota_pi", "vypadky_zvuku"):
         if k in e:
             radky.append(f"  - {e[k]}")

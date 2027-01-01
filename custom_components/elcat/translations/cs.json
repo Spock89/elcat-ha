@@ -172,6 +172,15 @@
       },
       "vypadky_zvuku": {
         "name": "Výpadky zvuku"
+      },
+      "kmitocet": {
+        "name": "Kmitočet"
+      },
+      "mod": {
+        "name": "Mód"
+      },
+      "napajeni": {
+        "name": "Napájení rádia"
       }
     },
     "image": {
@@ -185,6 +194,9 @@
       },
       "vysila": {
         "name": "Vysílá"
+      },
+      "elcat": {
+        "name": "Připojený ELCAT"
       }
     },
     "text": {
@@ -193,6 +205,11 @@
       },
       "aprs_kmitocty": {
         "name": "Kmitočty APRS"
+      }
+    },
+    "media_player": {
+      "poslech": {
+        "name": "Poslech"
       }
     }
   },
@@ -224,6 +241,28 @@
           "description": "Která stanice ELCAT; prázdné = první."
         }
       }
+    },
+    "naladit": {
+      "name": "Naladit",
+      "description": "Naladí rádio. Jde jen tehdy, když ke stanici není přihlášený žádný ELCAT a rádio nevysílá.",
+      "fields": {
+        "kmitocet": {
+          "name": "Kmitočet",
+          "description": "V MHz, třeba 14.230."
+        },
+        "mod": {
+          "name": "Mód",
+          "description": "Nastaví se až po naladění, protože s pásmem si rádio mód mění samo."
+        },
+        "vfo": {
+          "name": "VFO",
+          "description": "Nejdřív přepnout na tohle VFO."
+        },
+        "config_entry_id": {
+          "name": "Stanice",
+          "description": "Která stanice ELCAT; prázdné = první."
+        }
+      }
     }
   },
   "exceptions": {
@@ -238,6 +277,27 @@
     },
     "nejsou_prijemci": {
       "message": "Nejsou nastavení žádní příjemci zpráv (Konfigurovat → Zprávy)."
+    },
+    "zamek_elcat": {
+      "message": "Rádio ovládá ELCAT, z Home Assistantu se ladit nedá."
+    },
+    "zamek_vysila": {
+      "message": "Rádio vysílá, neladí se."
+    },
+    "zamek_radio": {
+      "message": "Rádio není ke stanici připojené."
+    },
+    "zamek_vypnuto": {
+      "message": "Ovládání je vypnuté v nastavení stanice."
+    },
+    "povel_nevysel": {
+      "message": "Povel se nepovedl: {chyba}"
+    },
+    "neznamy_reproduktor": {
+      "message": "Neznámý přehrávač: {nazev}"
+    },
+    "neni_reproduktor": {
+      "message": "Nejdřív zvol (jako zdroj) přehrávač, na kterém má rádio hrát."
     }
   },
   "selector": {

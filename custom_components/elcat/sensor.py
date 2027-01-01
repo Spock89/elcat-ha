@@ -13,13 +13,14 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import EntityCategory, UnitOfTemperature
+from homeassistant.const import EntityCategory, UnitOfElectricPotential, UnitOfFrequency, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .coordinator import ElcatConfigEntry, ElcatData, ElcatKoordinator
 from .entity import ElcatEntita
+from .radio import kmitocet, pripojene
 
 STAVY_DEKODERU = ["posloucha", "spi", "vypnuto"]
 
@@ -42,6 +43,10 @@ def _cas(text: str | None) -> datetime | None:
     return dt_util.parse_datetime(text) if text else None
 
 
+def _mhz(hz: int | None) -> float | None:
+    return None if hz is None else hz / 1_000_000
+
+
 @dataclass(frozen=True, kw_only=True)
 class ElcatSenzorPopis(SensorEntityDescription):
     """Popis senzoru: odkud hodnota a atributy."""
@@ -51,6 +56,26 @@ class ElcatSenzorPopis(SensorEntityDescription):
 
 
 SENZORY: tuple[ElcatSenzorPopis, ...] = (
+    ElcatSenzorPopis(
+        key="kmitocet",
+        device_class=SensorDeviceClass.FREQUENCY,
+        native_unit_of_measurement=UnitOfFrequency.MEGAHERTZ,
+        suggested_display_precision=6,
+        hodnota=lambda d: _mhz(kmitocet(d.stav)),
+        atributy=lambda d: {"vfo": d.stav.get("vfo"), "druhy_vfo": _mhz(kmitocet(d.stav, druhy=True))},
+    ),
+    ElcatSenzorPopis(
+        key="mod",
+        hodnota=lambda d: d.stav.get("mod") if pripojene(d.stav) else None,
+    ),
+    ElcatSenzorPopis(
+        key="napajeni",
+        device_class=SensorDeviceClass.VOLTAGE,
+        native_unit_of_measurement=UnitOfElectricPotential.VOLT,
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=1,
+        hodnota=lambda d: d.stav.get("napeti") if pripojene(d.stav) else None,
+    ),
     ElcatSenzorPopis(
         key="dekoder_sstv",
         device_class=SensorDeviceClass.ENUM,

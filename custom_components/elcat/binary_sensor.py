@@ -1,4 +1,4 @@
-"""Je rádio u stanice připojené?"""
+"""Je rádio u stanice připojené, vysílá a ovládá ho ELCAT?"""
 
 from __future__ import annotations
 
@@ -8,12 +8,13 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import ElcatConfigEntry, ElcatKoordinator
 from .entity import ElcatEntita
+from .radio import pocet_elcatu
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ElcatConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
-    async_add_entities([ElcatRadio(entry.runtime_data), ElcatVysila(entry.runtime_data)])
+    async_add_entities([ElcatRadio(entry.runtime_data), ElcatVysila(entry.runtime_data), ElcatPripojen(entry.runtime_data)])
 
 
 class ElcatRadio(ElcatEntita, BinarySensorEntity):
@@ -45,3 +46,21 @@ class ElcatVysila(ElcatEntita, BinarySensorEntity):
     @property
     def is_on(self) -> bool:
         return bool(self.coordinator.data.dekodery.get("vysila"))
+
+
+class ElcatPripojen(ElcatEntita, BinarySensorEntity):
+    """Je ke stanici přihlášený ELCAT? Dokud je, z HA rádio ovládat nejde."""
+
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+
+    def __init__(self, koordinator: ElcatKoordinator) -> None:
+        super().__init__(koordinator, "elcat")
+
+    @property
+    def is_on(self) -> bool | None:
+        pocet = pocet_elcatu(self.coordinator.data.stav)
+        return None if pocet is None else pocet > 0
+
+    @property
+    def extra_state_attributes(self) -> dict[str, int | None]:
+        return {"pocet": pocet_elcatu(self.coordinator.data.stav)}

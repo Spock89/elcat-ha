@@ -43,9 +43,20 @@ def pocet_elcatu(stav: dict[str, Any]) -> int | None:
     return sum(1 for k in klienti if k.get("prihlasen"))
 
 
+def pripojene(stav: dict[str, Any]) -> bool:
+    return stav.get("stavRadia") == "connected"
+
+
+def kmitocet(stav: dict[str, Any], *, druhy: bool = False) -> int | None:
+    """Kmitočet aktivního (nebo druhého) VFO v Hz; bez rádia None, ne poslední známý."""
+    if not pripojene(stav):
+        return None
+    return stav.get("kmitocetB" if (stav.get("vfo") == "B") != druhy else "kmitocetA")
+
+
 def zamek(stav: dict[str, Any]) -> str | None:
     """Proč rádio nejde ovládat, nebo None. Neznámý počet ELCATů = nejde."""
-    if stav.get("stavRadia") != "connected":
+    if not pripojene(stav):
         return "radio"
     if stav.get("ovladani") is False:
         return "vypnuto"

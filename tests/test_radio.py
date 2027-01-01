@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import timedelta
 from http import HTTPStatus
 
 from aiohttp.test_utils import TestServer
@@ -12,10 +13,13 @@ from homeassistant.components.frontend import DATA_PANELS
 from homeassistant.components.media_source import async_resolve_media
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT
-from homeassistant.core import HomeAssistant
+from homeassistant.core import Context, HomeAssistant
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError, Unauthorized
+from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed, async_mock_service
 
 from custom_components.elcat.const import DOMAIN
 
@@ -172,3 +176,137 @@ async def test_panel(hass: HomeAssistant, falesna, zaznam, hass_client) -> None:
     await hass.config_entries.async_remove(zaznam.entry_id)
     await hass.async_block_till_done()
     assert "elcat" not in hass.data[DATA_PANELS]
+
+
+def _id(hass: HomeAssistant, zaznam, platforma: str, klic: str) -> str:
+    return er.async_get(hass).async_get_entity_id(platforma, DOMAIN, f"{zaznam.entry_id}_{klic}")
+
+
+async def _obnov(hass: HomeAssistant, zaznam) -> None:
+    await zaznam.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+
+
+async def test_entity_radia(hass: HomeAssistant, falesna, zaznam) -> None:
+    def stav(platforma, klic):
+        return hass.states.get(_id(hass, zaznam, platforma, klic))
+
+    assert float(stav("sensor", "kmitocet").state) == 14.074
+    assert stav("sensor", "kmitocet").attributes["unit_of_measurement"] == "MHz"
+    assert stav("sensor", "mod").state == "USB"
+    assert float(stav("sensor", "napajeni").state) == 13.8
+    assert stav("binary_sensor", "elcat").state == "off"
+    falesna.stav.update(vfo="B", klienti=[ELCAT])
+    await _obnov(hass, zaznam)
+    assert float(stav("sensor", "kmitocet").state) == 144.8
+    assert stav("binary_sensor", "elcat").state == "on"
+    # Bez rádia neznámé, ne poslední hodnota.
+    falesna.stav["stavRadia"] = "disconnected"
+    await _obnov(hass, zaznam)
+    assert {stav("sensor", k).state for k in ("kmitocet", "mod", "napajeni")} == {"unknown"}
+
+
+async def _naladit(hass: HomeAssistant, **data) -> None:
+    await hass.services.async_call(DOMAIN, "naladit", data, blocking=True)
+
+
+async def test_akce_naladit(hass: HomeAssistant, falesna, zaznam) -> None:
+    await _naladit(hass, mod="LSB", kmitocet=7.0741, vfo="B")
+    assert falesna.povely == [
+        {"povel": "vfo", "vfo": "B"}, {"povel": "kmitocet", "hz": 7_074_100}, {"povel": "mod", "mod": "LSB"},
+    ]
+    with pytest.raises(HomeAssistantError, match="neplatný kmitočet"):
+        await _naladit(hass, kmitocet=0.666)
+
+
+async def test_akce_naladit_zamek(hass: HomeAssistant, falesna, zaznam) -> None:
+    falesna.stav["klienti"] = [ELCAT]
+    with pytest.raises(ServiceValidationError) as chyba:
+        await _naladit(hass, kmitocet=14.230, mod="USB")
+    assert chyba.value.translation_key == "zamek_elcat"
+    assert falesna.povely == []
+
+
+async def test_akce_naladit_jen_spravce(hass: HomeAssistant, falesna, zaznam, hass_read_only_user) -> None:
+    with pytest.raises(Unauthorized):
+        await hass.services.async_call(
+            DOMAIN, "naladit", {"mod": "USB"}, blocking=True, context=Context(user_id=hass_read_only_user.id))
+    assert falesna.povely == []
+
+
+REPRO = "media_player.kuchyn"
+
+
+@pytest.fixture
+async def prehravac(hass: HomeAssistant, falesna, zaznam):
+    """Náš přehrávač s vybraným reproduktorem; vrací (volej, stav, play, stop)."""
+    hass.states.async_set(REPRO, "idle", {"friendly_name": "Kuchyň", "supported_features": 512 | 4})
+    hass.states.async_set("media_player.jen_ovladac", "idle", {"friendly_name": "Jen ovladač", "supported_features": 1})
+    nas = _id(hass, zaznam, "media_player", "poslech")
+    nase = hass.data["media_player"].get_entity(nas)
+    play = async_mock_service(hass, "media_player", "play_media")
+    stop = async_mock_service(hass, "media_player", "media_stop")
+    nase._context = None
+    assert nase.source_list == ["Kuchyň"]
+    with pytest.raises(ServiceValidationError):
+        await nase.async_media_play()    # bez reproduktoru
+    await nase.async_select_source("Kuchyň")
+    return nase, lambda: hass.states.get(nas), play, stop
+
+
+async def test_prehravac(hass: HomeAssistant, zaznam, prehravac) -> None:
+    nase, stav, play, stop = prehravac
+    await nase.async_media_stop()
+    assert not stop    # cizí hudbu nezastaví
+    await nase.async_media_play()
+    assert play[0].data["media_content_id"] == f"media-source://elcat/{zaznam.entry_id}/radio"
+    assert stav().state == "buffering"
+    hass.states.async_set(REPRO, "playing", {"friendly_name": "Kuchyň", "supported_features": 516})
+    await hass.async_block_till_done()
+    assert stav().state == "playing"
+    assert stav().attributes["media_title"] == "14.074 MHz USB"
+    await nase.async_media_stop()
+    assert stop[0].data["entity_id"] in (REPRO, [REPRO])
+    assert stav().state == "idle"
+
+
+async def _cas(hass: HomeAssistant, sekund: int) -> None:
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=sekund))
+    await hass.async_block_till_done()
+
+
+async def _reproduktor(hass: HomeAssistant, stav: str, obsah: str | None = None) -> None:
+    hass.states.async_set(REPRO, stav, {"friendly_name": "Kuchyň", "supported_features": 516, "media_content_id": obsah})
+    await hass.async_block_till_done()
+
+
+async def test_prehravac_zastaveny_jinde(hass: HomeAssistant, prehravac) -> None:
+    nase, stav, _, _ = prehravac
+    await nase.async_media_play()
+    # Přepnutí z předchozí hudby: krátké ticho není konec.
+    for s in ("playing", "idle", "playing"):
+        await _reproduktor(hass, s)
+    await _cas(hass, 10)
+    assert stav().state == "playing"
+    await _reproduktor(hass, "idle")
+    await _cas(hass, 10)
+    assert stav().state == "idle"
+
+
+async def test_prehravac_jina_hudba(hass: HomeAssistant, prehravac) -> None:
+    nase, stav, _, stop = prehravac
+    await nase.async_media_play()
+    await _reproduktor(hass, "playing", "radio")
+    await _cas(hass, 50)
+    assert stav().state == "playing"
+    await _reproduktor(hass, "playing", "pisnicka")
+    assert stav().state == "idle"
+    await nase.async_media_stop()
+    assert not stop
+
+
+async def test_prehravac_se_nerozehral(hass: HomeAssistant, prehravac) -> None:
+    nase, stav, _, _ = prehravac
+    await nase.async_media_play()
+    await _cas(hass, 50)
+    assert stav().state == "idle"
