@@ -1,4 +1,4 @@
-"""ELCAT — rádio, SSTV obrázky a APRS stanice z ELCAT stanice na Raspberry Pi."""
+"""ELCAT — skener, rádio, SSTV obrázky a APRS stanice z ELCAT stanice na Raspberry Pi."""
 
 from __future__ import annotations
 
@@ -13,11 +13,13 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
 from .api import ElcatKlient
-from .const import DOMAIN, KARTA_URL
+from .const import CONF_DRUH, DOMAIN, KARTA_URL, SKENER
 from .coordinator import ElcatConfigEntry, ElcatKoordinator
 from .http import async_registruj_pohledy
+from .krabicka import KrabickaKlient
 from .panel import async_odeber_panel, async_pridej_panel
 from .services import async_registruj_sluzby
+from .skener import SkenerConfigEntry, SkenerKoordinator
 
 PLATFORMS = [
     Platform.BINARY_SENSOR,
@@ -27,6 +29,11 @@ PLATFORMS = [
     Platform.SENSOR,
     Platform.TEXT,
 ]
+PLATFORMS_SKENER = [Platform.BINARY_SENSOR, Platform.MEDIA_PLAYER, Platform.SENSOR]
+
+
+def je_skener(entry: ElcatConfigEntry | SkenerConfigEntry) -> bool:
+    return entry.data.get(CONF_DRUH) == SKENER
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
@@ -37,8 +44,20 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ElcatConfigEntry) -> bool:
-    """Připojení ke stanici."""
+async def async_setup_entry(hass: HomeAssistant, entry: ElcatConfigEntry | SkenerConfigEntry) -> bool:
+    """Připojení ke stanici nebo skeneru."""
+    if je_skener(entry):
+        skener = SkenerKoordinator(
+            hass,
+            entry,
+            KrabickaKlient(
+                async_get_clientsession(hass), entry.data[CONF_HOST], entry.data[CONF_PORT], entry.data[CONF_PASSWORD]
+            ),
+        )
+        await skener.async_start()
+        await _async_dokonci(hass, entry, skener, PLATFORMS_SKENER)
+        return True
+
     klient = ElcatKlient(
         async_get_clientsession(hass),
         entry.data[CONF_HOST],
@@ -47,28 +66,36 @@ async def async_setup_entry(hass: HomeAssistant, entry: ElcatConfigEntry) -> boo
     )
     koordinator = ElcatKoordinator(hass, entry, klient)
     await koordinator.async_config_entry_first_refresh()
-    entry.runtime_data = koordinator
+    await _async_dokonci(hass, entry, koordinator, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(_async_zmena_voleb))
+    return True
 
+
+async def _async_dokonci(
+    hass: HomeAssistant,
+    entry: ElcatConfigEntry | SkenerConfigEntry,
+    koordinator: ElcatKoordinator | SkenerKoordinator,
+    platformy: list[Platform],
+) -> None:
+    """Společné pro stanici i skener: stránka, karta, entity a úklid na konci."""
+    entry.runtime_data = koordinator
     await _async_registruj_kartu(hass)
     async_registruj_pohledy(hass)
     await async_pridej_panel(hass)
 
     @callback
     def konec(_: Event | None = None) -> None:
-        koordinator.radio.zavri()
-        koordinator.zvuk.zavri()
+        koordinator.zavri()
 
     entry.async_on_unload(konec)
     entry.async_on_unload(hass.bus.async_listen(EVENT_HOMEASSISTANT_STOP, konec))
 
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    entry.async_on_unload(entry.add_update_listener(_async_zmena_voleb))
-    return True
+    await hass.config_entries.async_forward_entry_setups(entry, platformy)
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ElcatConfigEntry) -> bool:
-    """Odpojení od stanice."""
-    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+async def async_unload_entry(hass: HomeAssistant, entry: ElcatConfigEntry | SkenerConfigEntry) -> bool:
+    """Odpojení od zařízení."""
+    if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS_SKENER if je_skener(entry) else PLATFORMS):
         return False
     # Při pouhém načtení znovu (změna voleb) stránka zůstává — jinak by zmizela
     # každému, kdo ji má zrovna otevřenou.
@@ -78,7 +105,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: ElcatConfigEntry) -> bo
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: ElcatConfigEntry) -> None:
-    """Po odebrání poslední stanice zmizí i stránka."""
+    """Po odebrání posledního zařízení zmizí i stránka."""
     async_odeber_panel(hass, entry.entry_id)
 
 

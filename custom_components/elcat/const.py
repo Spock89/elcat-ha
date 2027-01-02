@@ -8,6 +8,12 @@ CONF_NA_MAPE = "na_mape"
 CONF_HODIN = "hodin"
 
 VYCHOZI_PORT = 8073
+VYCHOZI_PORT_SKENERU = 8074
+
+# Druh zařízení v config entry; starší záznamy ho nemají (= stanice).
+CONF_DRUH = "druh"
+STANICE = "stanice"
+SKENER = "skener"
 VYCHOZI_NA_MAPE = True
 VYCHOZI_HODIN = 3
 
@@ -31,7 +37,6 @@ MODY = ["LSB", "USB", "CW", "CW-R", "AM", "FM", "FM-N", "DATA-L", "DATA-U", "RTT
 
 # Zvuk z rádia, jak ho posílá stanice.
 ZVUK_KMITOCET = 16000
-ZVUK_RAMEC_S = 0.04
 
 # Událost při novém SSTV obrázku.
 UDALOST_SSTV = "elcat_novy_sstv"

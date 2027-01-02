@@ -1,7 +1,14 @@
 {
   "config": {
     "step": {
-      "user": {
+      "reauth_confirm": {
+        "title": "Nové heslo stanice",
+        "description": "{host} odmítá heslo. Zadej současné heslo stanice nebo skeneru.",
+        "data": {
+          "password": "Heslo stanice"
+        }
+      },
+      "stanice": {
         "title": "Stanice ELCAT",
         "description": "Adresa ELCAT stanice na Raspberry Pi (stejná jako webová stránka stanice) a heslo stanice.",
         "data": {
@@ -14,11 +21,25 @@
           "port": "Obvykle 8073"
         }
       },
-      "reauth_confirm": {
-        "title": "Nové heslo stanice",
-        "description": "Stanice {host} odmítla heslo. Zadej aktuální heslo stanice.",
+      "user": {
+        "title": "Co přidat",
+        "description": "Stanice je Pi u rádia, skener je krabička s SDR přijímačem. Když obojí běží na jednom Pi, přidej obojí.",
+        "menu_options": {
+          "stanice": "Stanice (rádio)",
+          "skener": "Skener (krabička s SDR)"
+        }
+      },
+      "skener": {
+        "title": "Skener ELCAT",
+        "description": "Adresa a heslo krabičky. Nejdřív na Pi zapni rozhraní: spusť `elcat` a zvol Skener → Rozhraní pro Home Assistant. Krabička potřebuje verzi 0.4.5 nebo novější.",
         "data": {
-          "password": "Heslo stanice"
+          "host": "Adresa",
+          "port": "Port skeneru",
+          "password": "Heslo skeneru"
+        },
+        "data_description": {
+          "host": "Třeba skener.local nebo 192.168.1.51",
+          "port": "Obvykle 8074"
         }
       }
     },
@@ -181,6 +202,15 @@
       },
       "napajeni": {
         "name": "Napájení rádia"
+      },
+      "cinnost": {
+        "name": "Činnost",
+        "state": {
+          "skenuje": "Skenuje",
+          "posloucha": "Poslouchá",
+          "dekoduje": "Dekóduje",
+          "klid": "Klid"
+        }
       }
     },
     "image": {

@@ -1,14 +1,16 @@
-"""Živý zvuk z rádia: jedno spojení na stanici, v HA se rozdělí posluchačům.
+"""Živý zvuk: jedno spojení na zařízení, v HA se rozdělí posluchačům.
 
-Stanice (malé Pi) tak posílá zvuk do HA jen jednou, ať poslouchá kolik chce
-prohlížečů a přehrávačů. Bez posluchačů se spojení zavře.
+Malé Pi tak posílá zvuk do HA jen jednou, ať poslouchá kolik chce prohlížečů
+a přehrávačů. Bez posluchačů se zvuk neposílá.
 """
 
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 import logging
 import struct
+from typing import NamedTuple
 
 import aiohttp
 
@@ -16,64 +18,115 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 
 from .api import ElcatChyba, ElcatKlient
-from .const import ZVUK_KMITOCET, ZVUK_RAMEC_S
+from .const import ZVUK_KMITOCET
 
 _LOGGER = logging.getLogger(__name__)
 
-# Nejvýš 1 s zvuku čeká na pomalého posluchače, pak se zahazuje nejstarší.
-_FRONTA = int(1 / ZVUK_RAMEC_S)
 _ZNOVU_S = 2
+
+
+class Kus(NamedTuple):
+    """Kousek zvuku: PCM16 LE, u sterea prokládané kanály."""
+
+    data: bytes
+    kmitocet: int
+    kanalu: int
+
+    @property
+    def sekund(self) -> float:
+        return len(self.data) / (2 * self.kanalu * self.kmitocet)
 
 
 class Posluchac:
     """Jeden odběratel zvuku. `None` z `dalsi()` = konec."""
 
-    def __init__(self) -> None:
-        self._fronta: asyncio.Queue[bytes | None] = asyncio.Queue(_FRONTA)
+    def __init__(self, nejvic: int) -> None:
+        self._fronta: asyncio.Queue[Kus | None] = asyncio.Queue(nejvic)
 
     @callback
-    def dej(self, data: bytes | None) -> None:
-        if self._fronta.full():
+    def dej(self, kus: Kus | None) -> None:
+        if self._fronta.full():    # nestíhá: zahodit nejstarší
             self._fronta.get_nowait()
-        self._fronta.put_nowait(data)
+        self._fronta.put_nowait(kus)
 
-    async def dalsi(self) -> bytes | None:
+    async def dalsi(self) -> Kus | None:
         return await self._fronta.get()
 
+    def hned(self) -> list[Kus | None]:
+        """Všechno, co už čeká."""
+        out = []
+        while not self._fronta.empty():
+            out.append(self._fronta.get_nowait())
+        return out
 
-class Zvuk:
-    """Rozděluje zvuk ze stanice."""
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, klient: ElcatKlient) -> None:
-        self._hass = hass
-        self._entry = entry
-        self._klient = klient
-        self._posluchaci: set[Posluchac] = set()
-        self._uloha: asyncio.Task[None] | None = None
+class Rozvod:
+    """Rozdává zvuk posluchačům; `prvni` / `posledni` zapíná a vypíná zdroj."""
+
+    # Kolik kousků smí čekat na pomalého posluchače.
+    fronta = 25
+    # Zvuk chodí s přestávkami (skener mezi zastávkami mlčí) a pak i několik sekund naráz.
+    prerusovany = False
+
+    def __init__(self) -> None:
+        self.posluchaci: set[Posluchac] = set()
+
+    @callback
+    def prvni(self) -> None:
+        """Začít brát zvuk ze zdroje."""
+
+    @callback
+    def posledni(self) -> None:
+        """Přestat."""
 
     @callback
     def pridej(self) -> Posluchac:
-        p = Posluchac()
-        self._posluchaci.add(p)
-        if self._uloha is None:
-            self._uloha = self._entry.async_create_background_task(
-                self._hass, self._prijem(), "elcat zvuk z rádia"
-            )
+        p = Posluchac(self.fronta)
+        self.posluchaci.add(p)
+        if len(self.posluchaci) == 1:
+            self.prvni()
         return p
 
     @callback
     def odeber(self, p: Posluchac) -> None:
-        self._posluchaci.discard(p)
-        if not self._posluchaci and self._uloha is not None:
-            self._uloha.cancel()
-            self._uloha = None
+        if p not in self.posluchaci:
+            return
+        self.posluchaci.discard(p)
+        if not self.posluchaci:
+            self.posledni()
+
+    @callback
+    def rozdej(self, kus: Kus) -> None:
+        for p in self.posluchaci:
+            p.dej(kus)
 
     @callback
     def zavri(self) -> None:
         """Ukončí všechny posluchače (odebrání integrace, konec HA)."""
-        for p in list(self._posluchaci):
+        for p in list(self.posluchaci):
             p.dej(None)
             self.odeber(p)
+
+
+class Zvuk(Rozvod):
+    """Zvuk z rádia u stanice."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, klient: ElcatKlient) -> None:
+        super().__init__()
+        self._hass = hass
+        self._entry = entry
+        self._klient = klient
+        self._uloha: asyncio.Task[None] | None = None
+
+    @callback
+    def prvni(self) -> None:
+        self._uloha = self._entry.async_create_background_task(self._hass, self._prijem(), "elcat zvuk z rádia")
+
+    @callback
+    def posledni(self) -> None:
+        if self._uloha is not None:
+            self._uloha.cancel()
+            self._uloha = None
 
     async def _prijem(self) -> None:
         while True:
@@ -82,8 +135,7 @@ class Zvuk:
                 try:
                     async for zprava in ws:
                         if zprava.type is aiohttp.WSMsgType.BINARY:
-                            for p in self._posluchaci:
-                                p.dej(zprava.data)
+                            self.rozdej(Kus(zprava.data, ZVUK_KMITOCET, 1))
                 finally:
                     await ws.close()
             except ElcatChyba as err:
@@ -93,7 +145,26 @@ class Zvuk:
             await asyncio.sleep(_ZNOVU_S)
 
 
-def wav_hlavicka(nazev: str) -> bytes:
+class ZvukSkeneru(Rozvod):
+    """Zvuk skeneru. Krabičce se říká, jestli ho má posílat."""
+
+    fronta = 400
+    prerusovany = True
+
+    def __init__(self, chci: Callable[[bool], None]) -> None:
+        super().__init__()
+        self._chci = chci
+
+    @callback
+    def prvni(self) -> None:
+        self._chci(True)
+
+    @callback
+    def posledni(self) -> None:
+        self._chci(False)
+
+
+def wav_hlavicka(nazev: str, kmitocet: int = ZVUK_KMITOCET, kanalu: int = 1) -> bytes:
     """Hlavička WAV bez konce (živý proud) s názvem, který přehrávače ukážou."""
     jmeno = nazev.encode() + b"\0"
     jmeno += b"\0" * (len(jmeno) % 2)
@@ -101,11 +172,68 @@ def wav_hlavicka(nazev: str) -> bytes:
     bez_konce = 0xFFFFFFFF
     return (
         b"RIFF" + struct.pack("<I", bez_konce) + b"WAVE"
-        + b"fmt " + struct.pack("<IHHIIHH", 16, 1, 1, ZVUK_KMITOCET, ZVUK_KMITOCET * 2, 2, 16)
+        + b"fmt " + struct.pack("<IHHIIHH", 16, 1, kanalu, kmitocet, kmitocet * 2 * kanalu, 2 * kanalu, 16)
         + b"LIST" + struct.pack("<I", len(info)) + info
         + b"data" + struct.pack("<I", bez_konce)
     )
 
 
-def ticho(sekund: float) -> bytes:
-    return bytes(int(ZVUK_KMITOCET * sekund) * 2)
+class Proud:
+    """Souvislý proud pro přehrávač: pevný formát, mezery doplněné tichem.
+
+    Bere se z něj podle hodin (`vydej` jednou za `KROK_S`), takže kousky, které
+    přijdou naráz, zpoždění natrvalo nezvětší — dohrají se do nejbližšího ticha.
+    """
+
+    KROK_S = 0.04
+    # Kolik zvuku nabrat, než se po mezeře začne hrát, a jak dlouho na něj čekat.
+    _ZASOBA_S = 0.2
+    _CEKAT_S = 0.3
+    _NEJVIC_S = 10
+
+    def __init__(self, kmitocet: int, kanalu: int) -> None:
+        self.kmitocet, self.kanalu = kmitocet, kanalu
+        self._bajtu_s = kmitocet * kanalu * 2
+        self._krok = round(kmitocet * self.KROK_S) * kanalu * 2
+        self._zasobnik = bytearray()
+        self._hraje = False
+        self._ceka_s = 0.0
+        self._zbytek = 0.0    # zaokrouhlení při převodu vzorkování
+
+    def _preved(self, kus: Kus) -> bytes:
+        if (kus.kmitocet, kus.kanalu) == (self.kmitocet, self.kanalu):
+            return kus.data
+        import numpy as np  # noqa: PLC0415 — jen pro skener, stanice převod nepotřebuje
+
+        x = np.frombuffer(kus.data[: len(kus.data) // (2 * kus.kanalu) * 2 * kus.kanalu], "<i2").reshape(-1, kus.kanalu)
+        if not len(x):
+            return b""
+        presne = len(x) * self.kmitocet / kus.kmitocet + self._zbytek
+        n = int(presne)
+        self._zbytek = presne - n
+        poloha = np.arange(n) * kus.kmitocet / self.kmitocet
+        kanaly = [np.interp(poloha, np.arange(len(x)), x[:, c]) for c in range(kus.kanalu)]
+        if self.kanalu == 1 and kus.kanalu == 2:
+            kanaly = [(kanaly[0] + kanaly[1]) / 2]
+        elif self.kanalu == 2 and kus.kanalu == 1:
+            kanaly *= 2
+        return np.stack(kanaly, axis=1).round().astype("<i2").tobytes()
+
+    def dej(self, kus: Kus) -> None:
+        self._zasobnik += self._preved(kus)
+        if (navic := len(self._zasobnik) - self._NEJVIC_S * self._bajtu_s) > 0:
+            del self._zasobnik[: navic - navic % (2 * self.kanalu)]
+        self._ceka_s = 0.0
+
+    def vydej(self) -> bytes:
+        if not self._hraje and self._zasobnik:
+            self._ceka_s += self.KROK_S
+            self._hraje = len(self._zasobnik) >= self._ZASOBA_S * self._bajtu_s or self._ceka_s > self._CEKAT_S
+        if not self._hraje:
+            return bytes(self._krok)
+        out = bytes(self._zasobnik[: self._krok])
+        del self._zasobnik[: self._krok]
+        if len(out) < self._krok:
+            self._hraje, self._ceka_s = False, 0.0
+            out += bytes(self._krok - len(out))
+        return out

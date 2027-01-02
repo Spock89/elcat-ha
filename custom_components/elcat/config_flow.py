@@ -32,6 +32,7 @@ from homeassistant.helpers.selector import (
 from . import karty
 from .api import ElcatChyba, ElcatKlient, ElcatSpatneHeslo
 from .const import (
+    CONF_DRUH,
     CONF_DRUHY,
     CONF_HLIDANE,
     CONF_HODIN,
@@ -54,19 +55,23 @@ from .const import (
     VYCHOZI_HODIN,
     VYCHOZI_NA_MAPE,
     VYCHOZI_PORT,
+    VYCHOZI_PORT_SKENERU,
+    SKENER,
+    STANICE,
 )
 from .coordinator import ElcatConfigEntry
+from .krabicka import KrabickaChyba, KrabickaKlient, KrabickaSpatneHeslo
 
 _LOGGER = logging.getLogger(__name__)
 
 _HESLO = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
 
-def _schema(vychozi: Mapping[str, Any]) -> vol.Schema:
+def _schema(vychozi: Mapping[str, Any], port: int) -> vol.Schema:
     return vol.Schema(
         {
             vol.Required(CONF_HOST, default=vychozi.get(CONF_HOST, "")): str,
-            vol.Required(CONF_PORT, default=vychozi.get(CONF_PORT, VYCHOZI_PORT)): vol.All(
+            vol.Required(CONF_PORT, default=vychozi.get(CONF_PORT, port)): vol.All(
                 vol.Coerce(int), vol.Range(min=1, max=65535)
             ),
             vol.Required(CONF_PASSWORD): _HESLO,
@@ -75,12 +80,14 @@ def _schema(vychozi: Mapping[str, Any]) -> vol.Schema:
 
 
 class ElcatConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Přidání stanice."""
+    """Přidání stanice nebo skeneru."""
 
     VERSION = 1
 
     async def _over(self, data: Mapping[str, Any]) -> tuple[dict[str, str], str | None]:
-        """Zkusí se stanicí mluvit. Vrátí chyby a verzi stanice."""
+        """Zkusí se zařízením mluvit. Vrátí chyby a u stanice její verzi."""
+        if data.get(CONF_DRUH) == SKENER:
+            return await self._over_skener(data), None
         klient = ElcatKlient(
             async_get_clientsession(self.hass), data[CONF_HOST], data[CONF_PORT], data[CONF_PASSWORD]
         )
@@ -95,17 +102,43 @@ class ElcatConfigFlow(ConfigFlow, domain=DOMAIN):
             return {"base": "unknown"}, None
         return {}, info.get("verze")
 
+    async def _over_skener(self, data: Mapping[str, Any]) -> dict[str, str]:
+        try:
+            spojeni = await KrabickaKlient(
+                async_get_clientsession(self.hass), data[CONF_HOST], data[CONF_PORT], data[CONF_PASSWORD]
+            ).pripoj()
+        except KrabickaSpatneHeslo:
+            return {"base": "invalid_auth"}
+        except KrabickaChyba:
+            return {"base": "cannot_connect"}
+        except Exception:
+            _LOGGER.exception("Nečekaná chyba při ověření skeneru")
+            return {"base": "unknown"}
+        await spojeni.zavri()
+        return {}
+
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return self.async_show_menu(step_id="user", menu_options=[STANICE, SKENER])
+
+    async def async_step_stanice(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._pridej(STANICE, VYCHOZI_PORT, user_input)
+
+    async def async_step_skener(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        return await self._pridej(SKENER, VYCHOZI_PORT_SKENERU, user_input)
+
+    async def _pridej(self, druh: str, port: int, user_input: dict[str, Any] | None) -> ConfigFlowResult:
         chyby: dict[str, str] = {}
         if user_input is not None:
             user_input[CONF_HOST] = user_input[CONF_HOST].strip()
             await self.async_set_unique_id(f"{user_input[CONF_HOST].lower()}:{user_input[CONF_PORT]}")
             self._abort_if_unique_id_configured()
-            chyby, _ = await self._over(user_input)
+            data = {**user_input, CONF_DRUH: druh}
+            chyby, _ = await self._over(data)
             if not chyby:
-                return self.async_create_entry(title=f"ELCAT {user_input[CONF_HOST]}", data=user_input)
+                nazev = "ELCAT skener" if druh == SKENER else "ELCAT"
+                return self.async_create_entry(title=f"{nazev} {user_input[CONF_HOST]}", data=data)
         return self.async_show_form(
-            step_id="user", data_schema=_schema(user_input or {}), errors=chyby
+            step_id=druh, data_schema=_schema(user_input or {}, port), errors=chyby
         )
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
@@ -125,6 +158,11 @@ class ElcatConfigFlow(ConfigFlow, domain=DOMAIN):
             errors=chyby,
             description_placeholders={"host": entry.data[CONF_HOST]},
         )
+
+    @classmethod
+    @callback
+    def async_supports_options_flow(cls, config_entry: ElcatConfigEntry) -> bool:
+        return config_entry.data.get(CONF_DRUH) != SKENER
 
     @staticmethod
     @callback

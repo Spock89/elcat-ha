@@ -15,9 +15,10 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.loader import async_get_integration
 
 from .api import ElcatChyba, ElcatOdmitnuto
-from .const import DOMAIN, MODY, PANEL_CESTA, PANEL_PRVEK, PANEL_URL
+from .const import CONF_DRUH, DOMAIN, MODY, PANEL_CESTA, PANEL_PRVEK, PANEL_URL, STANICE
 from .coordinator import ElcatKoordinator
 from .radio import RadioZamceno
+from .skener import POSLECH, POVELY, SkenerKoordinator
 
 
 async def async_pridej_panel(hass: HomeAssistant) -> None:
@@ -28,7 +29,7 @@ async def async_pridej_panel(hass: HomeAssistant) -> None:
         await hass.http.async_register_static_paths(
             [StaticPathConfig(PANEL_URL, str(soubor), cache_headers=False)]
         )
-        for povel in (ws_stanice, ws_radio, ws_povel):
+        for povel in (ws_stanice, ws_radio, ws_povel, ws_skener_povel):
             websocket_api.async_register_command(hass, povel)
         data["panel_soubor"] = True
     if data.get("panel"):
@@ -57,12 +58,14 @@ def async_odeber_panel(hass: HomeAssistant, krome: str) -> None:
         async_remove_panel(hass, PANEL_CESTA)
 
 
-def _koordinator(
-    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]
-) -> ElcatKoordinator | None:
+def _koordinator[K: ElcatKoordinator | SkenerKoordinator](
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any], druh: type[K]
+) -> K | None:
     entry = hass.config_entries.async_get_entry(msg["entry_id"])
-    if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
-        connection.send_error(msg["id"], "nedostupna", "Stanice ELCAT není připojená")
+    if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED or (
+        not isinstance(entry.runtime_data, druh)
+    ):
+        connection.send_error(msg["id"], "nedostupna", "Zařízení ELCAT není připojené")
         return None
     return entry.runtime_data
 
@@ -75,11 +78,13 @@ def ws_stanice(hass: HomeAssistant, connection: websocket_api.ActiveConnection, 
         msg["id"],
         {
             "stanice": [
-                {"entry_id": e.entry_id, "nazev": e.title, "pripojena": e.state is ConfigEntryState.LOADED}
+                {"entry_id": e.entry_id, "nazev": e.title, "pripojena": e.state is ConfigEntryState.LOADED,
+                 "druh": e.data.get(CONF_DRUH, STANICE)}
                 for e in hass.config_entries.async_entries(DOMAIN)
                 if e.disabled_by is None
             ],
             "mody": MODY,
+            "poslech": POSLECH,
         },
     )
 
@@ -87,8 +92,8 @@ def ws_stanice(hass: HomeAssistant, connection: websocket_api.ActiveConnection, 
 @websocket_api.websocket_command({vol.Required("type"): "elcat/radio", vol.Required("entry_id"): str})
 @callback
 def ws_radio(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
-    """Odběr stavu rádia."""
-    if (k := _koordinator(hass, connection, msg)) is None:
+    """Odběr stavu rádia nebo skeneru."""
+    if (k := _koordinator(hass, connection, msg, ElcatKoordinator | SkenerKoordinator)) is None:
         return
 
     @callback
@@ -96,7 +101,7 @@ def ws_radio(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
         connection.send_message(websocket_api.event_message(msg["id"], stav))
 
     connection.send_result(msg["id"])
-    connection.subscriptions[msg["id"]] = k.radio.odebirej(posli)
+    connection.subscriptions[msg["id"]] = (k if isinstance(k, SkenerKoordinator) else k.radio).odebirej(posli)
 
 
 @websocket_api.websocket_command(
@@ -113,7 +118,7 @@ def ws_radio(hass: HomeAssistant, connection: websocket_api.ActiveConnection, ms
 @websocket_api.async_response
 async def ws_povel(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Ladění, mód, VFO nebo výkon."""
-    if (k := _koordinator(hass, connection, msg)) is None:
+    if (k := _koordinator(hass, connection, msg, ElcatKoordinator)) is None:
         return
     if "kmitocet" in msg:
         povel: dict[str, Any] = {"povel": "kmitocet", "hz": msg["kmitocet"]}
@@ -134,5 +139,37 @@ async def ws_povel(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
         connection.send_error(msg["id"], "odmitnuto", str(err))
     except ElcatChyba:
         connection.send_error(msg["id"], "nedostupna", "Stanice neodpovídá")
+    else:
+        connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "elcat/skener/povel",
+        vol.Required("entry_id"): str,
+        vol.Required("akce"): vol.In(list(POVELY)),
+        vol.Optional("hz"): vol.All(vol.Coerce(float), vol.Range(min=100_000, max=6_000_000_000)),
+        vol.Optional("druh"): vol.In(POSLECH),
+        vol.Optional("blok"): vol.Match(r"^(1[0-3]|[5-9])[A-F]$"),
+        vol.Optional("sid"): vol.All(str, vol.Length(min=1, max=16)),
+    }
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_skener_povel(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Skenování, ruční poslech a DAB+."""
+    if (k := _koordinator(hass, connection, msg, SkenerKoordinator)) is None:
+        return
+    akce = msg["akce"]
+    potreba = {"poslech": ("hz", "druh"), "dab_spust": ("blok",), "dab_stanice": ("sid",)}.get(akce, ())
+    if any(p not in msg for p in potreba):
+        connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "Neúplný povel")
+        return
+    # „vyrad“ bere kmitočet kanálu, který právě hraje.
+    udaje = {p: msg[p] for p in (*potreba, *(("hz",) if akce == "vyrad" else ())) if p in msg}
+    try:
+        await k.povel(akce, **udaje)
+    except RadioZamceno as err:
+        connection.send_error(msg["id"], f"zamek_{err.duvod}", err.duvod)
     else:
         connection.send_result(msg["id"])

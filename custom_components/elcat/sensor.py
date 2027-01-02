@@ -19,8 +19,9 @@ from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
 from .coordinator import ElcatConfigEntry, ElcatData, ElcatKoordinator
-from .entity import ElcatEntita
+from .entity import ElcatEntita, SkenerEntita
 from .radio import kmitocet, pripojene
+from .skener import STAVY, SkenerKoordinator
 
 STAVY_DEKODERU = ["posloucha", "spi", "vypnuto"]
 
@@ -143,6 +144,9 @@ SENZORY: tuple[ElcatSenzorPopis, ...] = (
 async def async_setup_entry(
     hass: HomeAssistant, entry: ElcatConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
+    if isinstance(entry.runtime_data, SkenerKoordinator):
+        async_add_entities([SkenerCinnost(entry.runtime_data), SkenerTeplota(entry.runtime_data)])
+        return
     async_add_entities(ElcatSenzor(entry.runtime_data, popis) for popis in SENZORY)
 
 
@@ -162,3 +166,34 @@ class ElcatSenzor(ElcatEntita, SensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         return self.entity_description.atributy(self.coordinator.data)
+
+
+class SkenerCinnost(SkenerEntita, SensorEntity):
+    """Co skener dělá. Kmitočet tu schválně není: ve skenu by plnil historii."""
+
+    _attr_device_class = SensorDeviceClass.ENUM
+    _attr_options = STAVY
+
+    def __init__(self, koordinator: SkenerKoordinator) -> None:
+        super().__init__(koordinator, "cinnost")
+
+    @property
+    def native_value(self) -> str | None:
+        return self.coordinator.cinnost
+
+
+class SkenerTeplota(SkenerEntita, SensorEntity):
+    """Teplota Pi krabičky."""
+
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_native_unit_of_measurement = UnitOfTemperature.CELSIUS
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, koordinator: SkenerKoordinator) -> None:
+        super().__init__(koordinator, "teplota_pi")
+
+    @property
+    def native_value(self) -> float | None:
+        return self.coordinator.stav.get("teplota")

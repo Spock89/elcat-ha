@@ -1,4 +1,4 @@
-"""Rádio jako přehrávač: pustí živý zvuk z rádia na zvoleném reproduktoru.
+"""Rádio nebo skener jako přehrávač: pustí jejich živý zvuk na zvoleném reproduktoru.
 
 Sám nehraje — zapíná a vypíná jiný přehrávač v HA (Music Assistant aj.),
 který si zvuk bere z adresy živého poslechu.
@@ -37,7 +37,7 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from .const import DOMAIN
 from .coordinator import ElcatConfigEntry, ElcatKoordinator
 from .entity import ElcatEntita
-from .radio import kmitocet
+from .skener import SkenerKoordinator
 
 ATTR_REPRODUKTOR = "reproduktor"
 _HRAJE = (MediaPlayerState.PLAYING, MediaPlayerState.BUFFERING)
@@ -59,7 +59,7 @@ class ElcatPrehravac(ElcatEntita, MediaPlayerEntity, RestoreEntity):
     _attr_device_class = MediaPlayerDeviceClass.RECEIVER
     _attr_media_content_type = MediaType.MUSIC
 
-    def __init__(self, koordinator: ElcatKoordinator) -> None:
+    def __init__(self, koordinator: ElcatKoordinator | SkenerKoordinator) -> None:
         super().__init__(koordinator, "poslech")
         self._reproduktor: str | None = None
         self._zapnuto = False        # poslech jsme pustili my
@@ -191,10 +191,7 @@ class ElcatPrehravac(ElcatEntita, MediaPlayerEntity, RestoreEntity):
 
     @property
     def media_title(self) -> str | None:
-        stav = self.coordinator.data.stav
-        if (hz := kmitocet(stav)) is None:
-            return None
-        return f"{hz / 1e6:.3f} MHz {stav.get('mod') or ''}".strip()
+        return self.coordinator.nazev_poslechu
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:

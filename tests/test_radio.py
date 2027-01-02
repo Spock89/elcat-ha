@@ -133,8 +133,9 @@ async def test_poslech(hass: HomeAssistant, falesna, zaznam, hass_ws_client, has
     assert (await klient.get(cesta)).status == HTTPStatus.UNAUTHORIZED
     podepsana = await _podepsana(await hass_ws_client(hass), cesta)
     async with klient.ws_connect(podepsana) as a, klient.ws_connect(podepsana) as b:
-        assert len(await a.receive_bytes(timeout=3)) == 1280
-        assert len(await b.receive_bytes(timeout=3)) == 1280
+        for ws in (a, b):
+            assert await ws.receive_str(timeout=3) == "fmt 16000 1"
+            assert len(await ws.receive_bytes(timeout=3)) == 1280
         assert falesna.nejvic_posluchacu == 1    # na stanici jde jedno spojení
         # Vysílání zatím není: stanice se o něm nesmí dozvědět, stránka dostane odmítnutí.
         await a.send_str("ptt1")

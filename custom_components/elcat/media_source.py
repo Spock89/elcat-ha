@@ -19,6 +19,7 @@ from homeassistant.util import dt as dt_util
 
 from .api import ElcatChyba
 from .const import DOMAIN
+from .skener import SkenerKoordinator
 
 
 async def async_get_media_source(hass: HomeAssistant) -> MediaSource:
@@ -74,17 +75,24 @@ class ElcatMedia(MediaSource):
                 return await self._obrazky(e)
         raise BrowseError("Stanice není připojená")
 
+    def _zive(self, entry, nazev: str) -> BrowseMediaSource:
+        return BrowseMediaSource(
+            domain=DOMAIN, identifier=f"{entry.entry_id}/{RADIO}", media_class=MediaClass.MUSIC,
+            media_content_type="audio/wav", title=nazev, can_play=True, can_expand=False,
+        )
+
     async def _obrazky(self, entry) -> BrowseMediaSource:
+        if isinstance(entry.runtime_data, SkenerKoordinator):
+            return BrowseMediaSource(
+                domain=DOMAIN, identifier=entry.entry_id, media_class=MediaClass.DIRECTORY, media_content_type="",
+                title=entry.title, can_play=False, can_expand=True, children_media_class=MediaClass.MUSIC,
+                children=[self._zive(entry, "Skener živě")],
+            )
         try:
             obrazky = (await entry.runtime_data.klient.sstv(300)).get("obrazky", [])
         except ElcatChyba as err:
             raise BrowseError(f"Stanice neodpovídá: {err}") from err
-        deti = [
-            BrowseMediaSource(
-                domain=DOMAIN, identifier=f"{entry.entry_id}/{RADIO}", media_class=MediaClass.MUSIC,
-                media_content_type="audio/wav", title="Rádio živě", can_play=True, can_expand=False,
-            )
-        ]
+        deti = [self._zive(entry, "Rádio živě")]
         for o in obrazky:
             cas = dt_util.parse_datetime(o.get("cas") or "")
             popis = " · ".join(

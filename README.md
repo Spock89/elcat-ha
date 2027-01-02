@@ -44,6 +44,15 @@ V postranním panelu přibude **ELCAT** (pro všechny stanice jedna stránka):
   po několika sekundách a zůstává zpožděný; na ladění podle sluchu je poslech v prohlížeči.
 - **APRS a SSTV** – stejná karta jako níže.
 
+Skener má na stránce vlastní záložku:
+
+- **Skenování** – co hraje, skenovat a zastavit, podržet, přeskočit a vyřadit kanál.
+  Skenuje se naposledy zadaný sken z ELCATu; nový rozsah se zadává v ELCATu.
+- **Ruční poslech** – kmitočet a druh (FM, AM, WFM, USB, LSB, CW), **DAB+** s hledáním multiplexů.
+- **Naposledy slyšeno** (klepnutím se kanál naladí) a **zprávy** z pagerů a CW.
+
+Co se na skeneru odsud naladí, na něm zůstane i po zavření stránky, dokud se nedá *Skenovat*.
+
 Hlasem se z Home Assistantu zatím vysílat nedá.
 
 ## Automatizace
@@ -99,9 +108,15 @@ V panelu *Média → ELCAT* je živý poslech rádia a všechny SSTV obrázky ze
 1. HACS → tři tečky → *Vlastní repozitáře* → adresa tohoto repozitáře,
    kategorie *Integrace*.
 2. Najdi **ELCAT**, stáhni a restartuj Home Assistant.
-3. *Nastavení → Zařízení a služby → Přidat integraci → ELCAT*.
+3. *Nastavení → Zařízení a služby → Přidat integraci → ELCAT → Stanice*.
    Zadej adresu stanice (např. `dietpi.local`), port webu stanice (obvykle
    `8073`) a heslo stanice.
+
+Skener se přidává zvlášť. Krabička musí mít verzi 0.4.5 nebo novější (aktualizuje se
+z ELCATu) a zapnuté rozhraní pro Home Assistant — na Pi spusť `elcat` a zvol
+*Skener → Rozhraní pro Home Assistant*. Potom *Přidat integraci → ELCAT → Skener*: adresa
+krabičky, port `8074` a heslo skeneru. Heslo po síti nejde, stav, povely a zvuk ale šifrované
+nejsou — rozhraní je určené pro domácí síť a Tailscale.
 
 Stanice musí mít verzi 1.5.0 nebo novější (jinak HA ukáže opravu s návodem).
 Jak stanici nainstalovat: [ELCAT stanice pro Raspberry Pi](https://github.com/Spock89/elcat-releases/releases/tag/stanice).
@@ -129,6 +144,8 @@ user interface is in Czech.
 
 - **Radio entities** – frequency, mode, supply voltage, ELCAT connected, and a *Listening*
   media player (its source is the speaker to play on). Action `elcat.naladit` tunes the radio.
+- **Scanner** (SDR box, version 0.4.5 or newer) – scan control, manual listening, DAB+,
+  last heard channels and pager messages on the ELCAT page; audio in the browser or on a media player.
 - **ELCAT page** in the sidebar – radio state, tuning, mode, VFO and power, listening
   in the browser or on a media player (e.g. Music Assistant). Control works only while
   no ELCAT app is logged in to the station; otherwise the page is listen-only.

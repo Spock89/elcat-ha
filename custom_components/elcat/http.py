@@ -17,20 +17,27 @@ from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 
 from .api import ElcatChyba
-from .const import DOMAIN
+from .const import DOMAIN, ZVUK_KMITOCET
 from .coordinator import ElcatKoordinator
+from .skener import SkenerKoordinator
 from .symboly import async_ikona
-from .zvuk import ticho, wav_hlavicka
-
-# Jak dlouhá mezera ve zvuku se ještě čeká, než se doplní tichem.
-_MEZERA_S = 0.3
+from .zvuk import Proud, wav_hlavicka
 
 _JMENO_OBRAZKU = re.compile(r"^[A-Za-z0-9_\-.]+\.png$")
 
 
+def _zarizeni(hass: HomeAssistant, entry_id: str) -> ElcatKoordinator | SkenerKoordinator | None:
+    """Stanice nebo skener — pro zvuk."""
+    entry = hass.config_entries.async_get_entry(entry_id)
+    if entry is None or entry.domain != DOMAIN or entry.state is not ConfigEntryState.LOADED:
+        return None
+    return entry.runtime_data
+
+
 def _koordinator(hass: HomeAssistant, entry_id: str | None) -> ElcatKoordinator | None:
+    """Stanice (bez určení první)."""
     for entry in hass.config_entries.async_entries(DOMAIN):
-        if entry.state is not ConfigEntryState.LOADED:
+        if entry.state is not ConfigEntryState.LOADED or not isinstance(entry.runtime_data, ElcatKoordinator):
             continue
         if entry_id in (None, "", entry.entry_id):
             return entry.runtime_data
@@ -155,9 +162,10 @@ class ElcatSymbolView(HomeAssistantView):
 
 
 class ElcatPoslechView(HomeAssistantView):
-    """Zvuk z rádia pro stránku ELCAT (WebSocket, otevírá se podepsanou adresou).
+    """Zvuk pro stránku ELCAT (WebSocket, otevírá se podepsanou adresou).
 
-    Zprávy jsou stejné jako u stanice: zvuk v datových rámcích, textem povely
+    Před zvukem a při každé změně přijde textem „fmt <vzorkování> <kanálů>“.
+    Jinak jsou zprávy stejné jako u stanice: zvuk v datových rámcích, textem povely
     vysílání („ptt1“ / „ptt0“) a odpovědi („tx1“ / „tx0 důvod“). Vysílat z HA
     zatím nejde, proto se na „ptt1“ odpovídá odmítnutím; až půjde, přibude jen
     předání stanici a stránka se spojením nic nezmění.
@@ -167,7 +175,7 @@ class ElcatPoslechView(HomeAssistantView):
     name = "api:elcat:poslech"
 
     async def get(self, request: web.Request, entry_id: str) -> web.StreamResponse:
-        k = _koordinator(request.app["hass"], entry_id)
+        k = _zarizeni(request.app["hass"], entry_id)
         if k is None:
             return web.Response(status=HTTPStatus.NOT_FOUND)
         ws = web.WebSocketResponse(heartbeat=30, compress=False)
@@ -175,8 +183,12 @@ class ElcatPoslechView(HomeAssistantView):
         p = k.zvuk.pridej()
 
         async def posilej() -> None:
-            while (data := await p.dalsi()) is not None:
-                await ws.send_bytes(data)
+            format_ = None
+            while (kus := await p.dalsi()) is not None:
+                if format_ != (kus.kmitocet, kus.kanalu):
+                    format_ = (kus.kmitocet, kus.kanalu)
+                    await ws.send_str(f"fmt {kus.kmitocet} {kus.kanalu}")
+                await ws.send_bytes(kus.data)
             await ws.close()
 
         uloha = asyncio.create_task(posilej())
@@ -192,13 +204,13 @@ class ElcatPoslechView(HomeAssistantView):
 
 
 class ElcatProudView(HomeAssistantView):
-    """Zvuk z rádia jako nekonečný WAV pro přehrávače (Music Assistant aj.)."""
+    """Živý zvuk jako nekonečný WAV pro přehrávače (Music Assistant aj.)."""
 
     url = "/api/elcat/proud/{entry_id}/radio.wav"
     name = "api:elcat:proud"
 
     async def get(self, request: web.Request, entry_id: str) -> web.StreamResponse:
-        k = _koordinator(request.app["hass"], entry_id)
+        k = _zarizeni(request.app["hass"], entry_id)
         if k is None:
             return web.Response(status=HTTPStatus.NOT_FOUND)
         nazev = k.config_entry.title
@@ -211,19 +223,21 @@ class ElcatProudView(HomeAssistantView):
             }
         )
         await odpoved.prepare(request)
+        # Skener střídá formáty (hlas ze skenu, rozhlas, DAB+), stanice má jeden.
+        proud = Proud(48_000, 2) if k.zvuk.prerusovany else Proud(ZVUK_KMITOCET, 1)
         p = k.zvuk.pridej()
+        smycka = asyncio.get_running_loop()
         try:
-            await odpoved.write(wav_hlavicka(nazev))
+            await odpoved.write(wav_hlavicka(nazev, proud.kmitocet, proud.kanalu))
+            dalsi = smycka.time()
             while True:
-                try:
-                    async with asyncio.timeout(_MEZERA_S):
-                        data = await p.dalsi()
-                except TimeoutError:
-                    # Výpadek spojení se stanicí: ticho, ať přehrávač neskončí.
-                    data = ticho(_MEZERA_S)
-                if data is None:
-                    break
-                await odpoved.write(data)
+                for kus in p.hned():
+                    if kus is None:
+                        return odpoved
+                    proud.dej(kus)
+                await odpoved.write(proud.vydej())
+                dalsi = max(dalsi + Proud.KROK_S, smycka.time() - 1)
+                await asyncio.sleep(max(0, dalsi - smycka.time()))
         except ConnectionError:
             pass  # přehrávač skončil
         finally:

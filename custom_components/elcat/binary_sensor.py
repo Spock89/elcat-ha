@@ -7,13 +7,17 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .coordinator import ElcatConfigEntry, ElcatKoordinator
-from .entity import ElcatEntita
+from .entity import ElcatEntita, SkenerEntita
 from .radio import pocet_elcatu
+from .skener import SkenerKoordinator
 
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: ElcatConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
+    if isinstance(entry.runtime_data, SkenerKoordinator):
+        async_add_entities([SkenerElcat(entry.runtime_data)])
+        return
     async_add_entities([ElcatRadio(entry.runtime_data), ElcatVysila(entry.runtime_data), ElcatPripojen(entry.runtime_data)])
 
 
@@ -64,3 +68,21 @@ class ElcatPripojen(ElcatEntita, BinarySensorEntity):
     @property
     def extra_state_attributes(self) -> dict[str, int | None]:
         return {"pocet": pocet_elcatu(self.coordinator.data.stav)}
+
+
+class SkenerElcat(SkenerEntita, BinarySensorEntity):
+    """Je ke skeneru přihlášený ELCAT?"""
+
+    _attr_device_class = BinarySensorDeviceClass.CONNECTIVITY
+
+    def __init__(self, koordinator: SkenerKoordinator) -> None:
+        super().__init__(koordinator, "elcat")
+
+    @property
+    def is_on(self) -> bool | None:
+        pocet = self.coordinator.elcatu
+        return None if pocet is None else pocet > 0
+
+    @property
+    def extra_state_attributes(self) -> dict[str, int | None]:
+        return {"pocet": self.coordinator.elcatu}

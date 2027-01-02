@@ -1,5 +1,13 @@
 # Změny
 
+## 0.6.0
+
+- **Skener** (krabička s SDR) jako další zařízení: *Přidat integraci → ELCAT → Skener*. Potřebuje krabičku 0.4.5 nebo novější a na ní zapnuté rozhraní pro Home Assistant (na Pi `elcat` → Skener). Home Assistant se pro krabičku nepočítá jako ELCAT.
+- Na stránce ELCAT přibyl přepínač zařízení a u skeneru: co právě hraje, skenovat / zastavit, podržet, přeskočit, vyřadit, ruční poslech (FM, AM, WFM, SSB, CW), DAB+, naposledy slyšené kanály a zprávy (pagery, CW).
+- Skener jde poslouchat v prohlížeči i na přehrávačích stejně jako rádio. Ovládat jde, jen když k němu není přihlášený žádný ELCAT.
+- Entity skeneru: činnost, připojený ELCAT, teplota Pi a přehrávač „Poslech“.
+- Zvuk pro přehrávače jde plynule podle hodin, krátké výpadky sítě ho nerozházejí.
+
 ## 0.5.0
 
 - Nové entity: kmitočet a mód aktivního VFO, napájení rádia ve voltech a „Připojený ELCAT“ (dokud je zapnuto, z HA rádio ovládat nejde).

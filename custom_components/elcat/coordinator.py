@@ -8,9 +8,11 @@ import logging
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant
+from homeassistant.const import CONF_HOST, CONF_PORT
+from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers import issue_registry as ir
+from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 from homeassistant.util.location import distance
@@ -31,7 +33,7 @@ from .const import (
     VYCHOZI_HODIN,
     VYCHOZI_KLID,
 )
-from .radio import Radio
+from .radio import Radio, kmitocet
 from .zpravy import Posilac, Zprava, text_aprs_zprava, text_hlidana, text_okruh, text_sstv
 from .zvuk import Zvuk
 
@@ -98,6 +100,32 @@ class ElcatKoordinator(DataUpdateCoordinator[ElcatData]):
     def hodin(self) -> float:
         """Jak staré APRS stanice ještě ukazovat."""
         return float(self.config_entry.options.get(CONF_HODIN, VYCHOZI_HODIN))
+
+    @property
+    def zarizeni(self) -> DeviceInfo:
+        """Zařízení v HA, pod které patří entity."""
+        entry = self.config_entry
+        return DeviceInfo(
+            identifiers={(DOMAIN, entry.entry_id)},
+            name=f"ELCAT stanice {entry.data[CONF_HOST]}",
+            manufacturer="ELCAT",
+            model="Stanice u rádia",
+            sw_version=self.data.dekodery.get("verze"),
+            configuration_url=f"http://{entry.data[CONF_HOST]}:{entry.data[CONF_PORT]}",
+        )
+
+    @property
+    def nazev_poslechu(self) -> str | None:
+        """Co hraje, pro přehrávač."""
+        if (hz := kmitocet(self.data.stav)) is None:
+            return None
+        return f"{hz / 1e6:.3f} MHz {self.data.stav.get('mod') or ''}".strip()
+
+    @callback
+    def zavri(self) -> None:
+        """Konec: stav rádia i posluchači."""
+        self.radio.zavri()
+        self.zvuk.zavri()
 
     async def _async_setup(self) -> None:
         await self.posilac.async_nacti()

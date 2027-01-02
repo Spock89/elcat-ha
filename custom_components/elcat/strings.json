@@ -1,7 +1,14 @@
 {
   "config": {
     "step": {
-      "user": {
+      "reauth_confirm": {
+        "title": "New station password",
+        "description": "{host} rejected the password. Enter the current password of the station or scanner.",
+        "data": {
+          "password": "Station password"
+        }
+      },
+      "stanice": {
         "title": "ELCAT station",
         "description": "Address of the ELCAT station on the Raspberry Pi (same as the station web page) and the station password.",
         "data": {
@@ -14,11 +21,25 @@
           "port": "Usually 8073"
         }
       },
-      "reauth_confirm": {
-        "title": "New station password",
-        "description": "Station {host} rejected the password. Enter the current station password.",
+      "user": {
+        "title": "What to add",
+        "description": "The station is the Pi next to the radio, the scanner is the box with an SDR receiver. When both run on one Pi, add both.",
+        "menu_options": {
+          "stanice": "Station (radio)",
+          "skener": "Scanner (SDR box)"
+        }
+      },
+      "skener": {
+        "title": "ELCAT scanner",
+        "description": "Address and password of the scanner box. First enable the interface on the Pi: run `elcat`, choose Scanner → Interface for Home Assistant. The box needs version 0.4.5 or newer.",
         "data": {
-          "password": "Station password"
+          "host": "Host",
+          "port": "Scanner port",
+          "password": "Scanner password"
+        },
+        "data_description": {
+          "host": "E.g. skener.local or 192.168.1.51",
+          "port": "Usually 8074"
         }
       }
     },
@@ -181,6 +202,15 @@
       },
       "napajeni": {
         "name": "Radio supply voltage"
+      },
+      "cinnost": {
+        "name": "Activity",
+        "state": {
+          "skenuje": "Scanning",
+          "posloucha": "Listening",
+          "dekoduje": "Decoding",
+          "klid": "Idle"
+        }
       }
     },
     "image": {

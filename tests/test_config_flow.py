@@ -16,6 +16,8 @@ VSTUP = {CONF_HOST: " stanice.test ", CONF_PORT: 8073, CONF_PASSWORD: HESLO}
 
 async def test_pridani(hass: HomeAssistant, stanice) -> None:
     r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert r["type"] is FlowResultType.MENU
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"next_step_id": "stanice"})
     assert r["type"] is FlowResultType.FORM
     r = await hass.config_entries.flow.async_configure(r["flow_id"], VSTUP)
     assert r["type"] is FlowResultType.CREATE_ENTRY
@@ -27,6 +29,8 @@ async def test_pridani(hass: HomeAssistant, stanice) -> None:
 async def test_spatne_heslo(hass: HomeAssistant, aioclient_mock) -> None:
     aioclient_mock.get(f"{ZAKLAD}/api/dekodery", status=401)
     r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert r["type"] is FlowResultType.MENU
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"next_step_id": "stanice"})
     r = await hass.config_entries.flow.async_configure(r["flow_id"], VSTUP)
     assert r["type"] is FlowResultType.FORM
     assert r["errors"] == {"base": "invalid_auth"}
@@ -35,6 +39,8 @@ async def test_spatne_heslo(hass: HomeAssistant, aioclient_mock) -> None:
 async def test_nedostupna(hass: HomeAssistant, aioclient_mock) -> None:
     aioclient_mock.get(f"{ZAKLAD}/api/dekodery", exc=TimeoutError)
     r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert r["type"] is FlowResultType.MENU
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"next_step_id": "stanice"})
     r = await hass.config_entries.flow.async_configure(r["flow_id"], VSTUP)
     assert r["errors"] == {"base": "cannot_connect"}
 
@@ -42,6 +48,8 @@ async def test_nedostupna(hass: HomeAssistant, aioclient_mock) -> None:
 async def test_uz_pridana(hass: HomeAssistant, stanice, entry) -> None:
     entry.add_to_hass(hass)
     r = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert r["type"] is FlowResultType.MENU
+    r = await hass.config_entries.flow.async_configure(r["flow_id"], {"next_step_id": "stanice"})
     r = await hass.config_entries.flow.async_configure(r["flow_id"], VSTUP)
     assert r["type"] is FlowResultType.ABORT
     assert r["reason"] == "already_configured"

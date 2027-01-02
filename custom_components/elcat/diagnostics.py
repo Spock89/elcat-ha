@@ -9,12 +9,20 @@ from homeassistant.const import CONF_HOST, CONF_PASSWORD
 from homeassistant.core import HomeAssistant
 
 from .coordinator import ElcatConfigEntry
+from .skener import SkenerKoordinator
 
 SKRYT = {CONF_HOST, CONF_PASSWORD, "lat", "lon", "stopa"}
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ElcatConfigEntry) -> dict[str, Any]:
     k = entry.runtime_data
+    if isinstance(k, SkenerKoordinator):
+        return {
+            "entry": async_redact_data(dict(entry.data), SKRYT),
+            "pripojeno": k.dostupny,
+            "elcatu": k.elcatu,
+            "stav": {x: k.stav[x] for x in k.stav if x not in ("dab", "dabHledani", "rds", "hlaska")},
+        }
     return {
         "entry": async_redact_data(dict(entry.data), SKRYT),
         "options": dict(entry.options),

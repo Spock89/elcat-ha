@@ -14,6 +14,7 @@ from homeassistant.helpers.service import async_register_admin_service
 
 from .api import ElcatChyba
 from .const import DOMAIN, MODY, SLUZBA_NALADIT, SLUZBA_TEST, SLUZBA_ULOZ
+from .coordinator import ElcatKoordinator
 from .radio import RadioZamceno
 from .zpravy import Zprava, text_sstv
 
@@ -43,7 +44,9 @@ SCHEMA_TEST = vol.Schema({vol.Optional("config_entry_id"): cv.string})
 
 def _koordinator(hass: HomeAssistant, entry_id: str | None):
     for entry in hass.config_entries.async_entries(DOMAIN):
-        if entry.state is ConfigEntryState.LOADED and entry_id in (None, entry.entry_id):
+        if entry.state is ConfigEntryState.LOADED and isinstance(entry.runtime_data, ElcatKoordinator) and entry_id in (
+            None, entry.entry_id
+        ):
             return entry.runtime_data
     raise ServiceValidationError(translation_domain=DOMAIN, translation_key="neni_stanice")
 
