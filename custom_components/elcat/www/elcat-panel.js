@@ -39,7 +39,7 @@ const TEXTY = {
     vyraditPopis: "Kanál se ve skenu dál vynechává", kanalu: "{n} kanálů", kolo: "kolo {s} s", rucne: "Ruční poslech", poslouchej: "Naladit",
     dab: "DAB+", blok: "multiplex", spustit: "Spustit", hledat: "Hledat", hledam: "hledám {h}/{c} · {b}", vseBloky: "Všechny bloky", nalezene: "Nalezené",
     slyseno: "Naposledy slyšeno", nicSlyseno: "Zatím nic.", zpravy: "Zprávy", nicZpravy: "Zatím žádné zprávy.", ticho: "připojeno · čeká se na provoz",
-    dodavka: "zvuk z krabičky {p} %", hlasPrehravace: "hlasitost přehrávače",
+    dodavka: "zvuk z krabičky {p} %", hlasPrehravace: "hlasitost přehrávače", odberBezi: "běží", odber: "posláno {z} s, z toho ticho {t} s, děr {d}, zdržení {p} s",
     ma: "Music Assistant", maPopis: "Trvalé adresy do knihovny Music Assistantu (Rádia → přidat z adresy). Klepnutím se adresa zkopíruje. Stanici si skener po spuštění sám naladí, pokud ho neovládá ELCAT. Adresa funguje bez přihlášení, chrání ji jen klíč v ní.",
     maZive: { stanice: "Rádio živě", skener: "Skener živě (co zrovna běží)" }, maKopirovat: "kopírovat", maHotovo: "Zkopírováno: {n}", maRucne: "Zkopíruj ručně:",
     maNovy: "Nový klíč", maDotaz: "Všechny dosavadní adresy přestanou platit a v Music Assistantu je bude třeba přidat znovu. Pokračovat?",
@@ -66,7 +66,7 @@ const TEXTY = {
     vyraditPopis: "The scan keeps leaving this channel out", kanalu: "{n} channels", kolo: "round {s} s", rucne: "Manual listening", poslouchej: "Tune",
     dab: "DAB+", blok: "multiplex", spustit: "Start", hledat: "Search", hledam: "searching {h}/{c} · {b}", vseBloky: "All blocks", nalezene: "Found",
     slyseno: "Last heard", nicSlyseno: "Nothing yet.", zpravy: "Messages", nicZpravy: "No messages yet.", ticho: "connected · waiting for traffic",
-    dodavka: "audio from the box {p} %", hlasPrehravace: "player volume",
+    dodavka: "audio from the box {p} %", hlasPrehravace: "player volume", odberBezi: "running", odber: "sent {z} s, silence {t} s, gaps {d}, lag {p} s",
     ma: "Music Assistant", maPopis: "Permanent addresses for the Music Assistant library (Radio → add from URL). Click to copy. The scanner tunes the station itself when played, unless ELCAT controls it. The address works without login and is protected only by the key in it.",
     maZive: { stanice: "Radio live", skener: "Scanner live (whatever is on)" }, maKopirovat: "copy", maHotovo: "Copied: {n}", maRucne: "Copy manually:",
     maNovy: "New key", maDotaz: "All current addresses stop working and have to be added to Music Assistant again. Continue?",
@@ -369,6 +369,10 @@ class ElcatPanel extends HTMLElement {
         `<button class="radka" data-hz="${Number(x.hz)}" data-am="${x.am ? 1 : ""}" ${z ? "disabled" : ""}><span class="mono">${mhz(x.hz)}</span> ${x.am ? "AM" : "FM"}<small>${cas(x.cas)}</small></button>`).join("")
         || `<div class="nic">${t.nicSlyseno}</div>`;
     });
+    // Kdo si bere zvuk pro reproduktor a jak mu to jde — když „Hrát na“ nehraje, je tu vidět proč.
+    const kdy = (c) => new Date(c * 1000).toLocaleTimeString(jazyk, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    this._("odbery").innerHTML = (s.odbery || []).slice().reverse().map((o) =>
+      `<div>${kdy(o.od)}${o.do ? "–" + kdy(o.do) : " " + t.odberBezi} · ${esc(o.kdo)} · ${esc(o.adresa)} · ${t.odber.replace("{z}", this._des(o.zvuku_s)).replace("{t}", this._des(o.ticha_s)).replace("{d}", o.der).replace("{p}", this._des(o.zdrzeni_s))}</div>`).join("");
     this._seznam("ma", [s.ma, !!this._ma], () => this._kresliMA(s.ma || []));
     this._seznam("zpravy", s.zpravy, () => {
       this._("zpravy").innerHTML = (s.zpravy || []).map((x) =>
@@ -632,6 +636,7 @@ class ElcatPanel extends HTMLElement {
             <input type="range" id="hlasPrehravace" min="0" max="100">
           </div>
           <div id="prehravacStav" class="stav" role="status"></div>
+          <div id="odbery" class="nic"></div>
         </section>
         <section id="maSekce" hidden>
           <h2>${t.ma}</h2>

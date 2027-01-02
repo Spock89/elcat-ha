@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 from http import HTTPStatus
 import re
+import time
 
 from aiohttp import WSMsgType, web
 
@@ -22,10 +23,13 @@ from .coordinator import ElcatKoordinator
 from .ma import POLOZKA, async_plati
 from .skener import SkenerKoordinator
 from .symboly import async_ikona
-from .zvuk import Proud, wav_hlavicka
+from .zvuk import Odber, Proud, wav_hlavicka
 
 # Kolik ticha dostane přehrávač hned na začátku; o tolik pak hraje později.
 _NASKOK_S = 3
+# Skener pro reproduktory: kolik zvuku nabrat, než se začne hrát, a jak dlouho na něj nejvýš čekat.
+_ZASOBA_SKENERU_S = 5
+_CEKAT_SKENERU_S = 3
 
 _JMENO_OBRAZKU = re.compile(r"^[A-Za-z0-9_\-.]+\.png$")
 
@@ -220,9 +224,14 @@ async def _proud(request: web.Request, k: ElcatKoordinator | SkenerKoordinator, 
     )
     await odpoved.prepare(request)
     # Skener střídá formáty (hlas ze skenu, rozhlas, DAB+), stanice má jeden.
-    proud = Proud(48_000, 2) if k.zvuk.prerusovany else Proud(ZVUK_KMITOCET, 1)
+    # Skener vydává zvuk po dávkách (DAB+ i přes dvě vteřiny naráz, mezi nimi nic): hrát se začne
+    # až s několikavteřinovou zásobou, jinak by každá opožděná dávka byla slyšet jako díra.
+    proud = Proud(48_000, 2, _ZASOBA_SKENERU_S, _CEKAT_SKENERU_S) if k.zvuk.prerusovany else Proud(ZVUK_KMITOCET, 1)
     p = k.zvuk.pridej()
     smycka = asyncio.get_running_loop()
+    odber = Odber(request.headers.get("User-Agent", "?")[:60], request.remote or "?")
+    odber.proud = proud
+    k.zvuk.odbery.append(odber)
     try:
         await odpoved.write(wav_hlavicka(nazev, proud.kmitocet, proud.kanalu))
         # Náskok: přehrávač tak má zásobu a kolísání sítě ani dodávky z krabičky neslyší jako výpadky.
@@ -234,12 +243,14 @@ async def _proud(request: web.Request, k: ElcatKoordinator | SkenerKoordinator, 
                     return odpoved
                 proud.dej(kus)
             await odpoved.write(proud.vydej())
+            odber.zdrzeni_s = max(odber.zdrzeni_s, smycka.time() - dalsi)
             dalsi = max(dalsi + Proud.KROK_S, smycka.time() - 1)
             await asyncio.sleep(max(0, dalsi - smycka.time()))
     except ConnectionError:
         pass  # přehrávač skončil
     finally:
         k.zvuk.odeber(p)
+        odber.do = time.time()
     return odpoved
 
 

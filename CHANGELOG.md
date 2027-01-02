@@ -1,5 +1,11 @@
 # Změny
 
+## 0.7.2
+
+- Skener na reproduktoru: hrát se začne až s pětivteřinovou zásobou (DAB+ chodí po dlouhých dávkách), takže opožděná dávka už není slyšet jako díra. Zvuk je o to později.
+- Skener: pod „Hrát na“ je přehled, kdo si zvuk pro reproduktor bere a jak (kolik se poslalo, kolik z toho bylo ticho, zdržení) — pro hledání, proč reproduktor nehraje. Je i ve stažené diagnostice.
+- Měřič „zvuk z krabičky“ počítá správně i dávky.
+
 ## 0.7.1
 
 - Skener v prohlížeči: DAB+ a FM rozhlas mají větší zásobu (dekodér DAB+ vydává zvuk po dávkách dlouhých i přes vteřinu), takže hrají bez děr, jen o pár vteřin později.

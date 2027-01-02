@@ -62,6 +62,27 @@ class Posluchac:
         return out
 
 
+class Odber:
+    """Jeden přehrávač, který si bere zvukový proud — pro přehled na stránce, když to nehraje."""
+
+    def __init__(self, kdo: str, adresa: str) -> None:
+        self.kdo, self.adresa = kdo, adresa
+        self.od = time.time()
+        self.do: float | None = None
+        self.proud: Proud | None = None
+        self.zdrzeni_s = 0.0    # o kolik přehrávač odebíral pomaleji, než zvuk vznikal
+
+    def prehled(self) -> dict[str, object]:
+        p = self.proud
+        return {
+            "kdo": self.kdo, "adresa": self.adresa, "od": self.od, "do": self.do,
+            "s": round(((self.do or time.time()) - self.od), 1),
+            "zvuku_s": round(p.kroku * Proud.KROK_S, 1) if p else 0,
+            "ticha_s": round(p.ticha * Proud.KROK_S, 1) if p else 0,
+            "der": p.der if p else 0, "zdrzeni_s": round(self.zdrzeni_s, 1),
+        }
+
+
 class Rozvod:
     """Rozdává zvuk posluchačům; `prvni` / `posledni` zapíná a vypíná zdroj."""
 
@@ -71,6 +92,7 @@ class Rozvod:
     prerusovany = False
 
     def __init__(self) -> None:
+        self.odbery: deque[Odber] = deque(maxlen=6)    # poslední přehrávače (i ty, co už skončily)
         self.posluchaci: set[Posluchac] = set()
 
     @callback
@@ -172,9 +194,10 @@ class ZvukSkeneru(Rozvod):
         """Kolik procent zvuku za posledních pár vteřin z krabičky dorazilo (100 = plynule); None, když se neposlouchá."""
         if not self.posluchaci or not self._okno or self._okno[-1][0] < time.monotonic() - 2:
             return None
-        # Od prvního kusu po poslední: první kus se nepočítá, jeho zvuk patří času před ním.
-        doba = self._okno[-1][0] - self._okno[0][0]
-        return round(100 * (sum(s for _, s in self._okno) - self._okno[0][1]) / doba) if doba > 3 else None
+        # Od první dávky po poslední: první dávka se nepočítá, její zvuk patří času před ní.
+        prvni = self._okno[0][0]
+        doba = self._okno[-1][0] - prvni
+        return round(100 * sum(s for kdy, s in self._okno if kdy - prvni > 0.1) / doba) if doba > 3 else None
 
     @callback
     def prvni(self) -> None:
@@ -212,14 +235,19 @@ class Proud:
     _CEKAT_S = 0.3
     _NEJVIC_S = 10
 
-    def __init__(self, kmitocet: int, kanalu: int) -> None:
+    def __init__(self, kmitocet: int, kanalu: int, zasoba_s: float = _ZASOBA_S, cekat_s: float = _CEKAT_S) -> None:
         self.kmitocet, self.kanalu = kmitocet, kanalu
+        self._zasoba_s, self._cekat_s = zasoba_s, cekat_s
         self._bajtu_s = kmitocet * kanalu * 2
         self._krok = round(kmitocet * self.KROK_S) * kanalu * 2
         self._zasobnik = bytearray()
         self._hraje = False
         self._ceka_s = 0.0
         self._zbytek = 0.0    # zaokrouhlení při převodu vzorkování
+        # Pro přehled na stránce: kolik kroků vyšlo a kolik z nich bylo ticho z nouze (zvuk nebyl).
+        self.kroku = 0
+        self.ticha = 0
+        self.der = 0
 
     def _preved(self, kus: Kus) -> bytes:
         if (kus.kmitocet, kus.kanalu) == (self.kmitocet, self.kanalu):
@@ -249,12 +277,15 @@ class Proud:
     def vydej(self) -> bytes:
         if not self._hraje and self._zasobnik:
             self._ceka_s += self.KROK_S
-            self._hraje = len(self._zasobnik) >= self._ZASOBA_S * self._bajtu_s or self._ceka_s > self._CEKAT_S
+            self._hraje = len(self._zasobnik) >= self._zasoba_s * self._bajtu_s or self._ceka_s > self._cekat_s
+        self.kroku += 1
         if not self._hraje:
+            self.ticha += 1
             return bytes(self._krok)
         out = bytes(self._zasobnik[: self._krok])
         del self._zasobnik[: self._krok]
         if len(out) < self._krok:
             self._hraje, self._ceka_s = False, 0.0
+            self.der += 1
             out += bytes(self._krok - len(out))
         return out

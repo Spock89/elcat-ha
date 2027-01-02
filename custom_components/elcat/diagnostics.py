@@ -22,6 +22,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ElcatCo
             "pripojeno": k.dostupny,
             "elcatu": k.elcatu,
             "dodavka_zvuku": k.zvuk.dodavka,
+            "odbery": [o.prehled() for o in k.zvuk.odbery],
             "stav": {x: k.stav[x] for x in k.stav if x not in ("dab", "dabHledani", "rds", "hlaska")},
         }
     return {

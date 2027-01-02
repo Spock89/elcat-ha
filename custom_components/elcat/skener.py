@@ -248,7 +248,7 @@ class SkenerKoordinator(DataUpdateCoordinator[None]):
             "nad_sumem": s.get("nadSumem"), "ctcss": s.get("ctcss"), "hlaska": s.get("hlaska"),
             "rds": s.get("rds"), "dab": s.get("dab"),
             "dab_hledani": hledani and {k: hledani.get(k) for k in ("bezi", "hotovo", "celkem", "prave", "hlaska")},
-            "dodavka": self.zvuk.dodavka, "ma": self._pro_ma(), "multiplexy": self._multiplexy, "slyseno": list(self._slyseno), "zpravy": list(self._zpravy),
+            "dodavka": self.zvuk.dodavka, "odbery": [o.prehled() for o in self.zvuk.odbery], "ma": self._pro_ma(), "multiplexy": self._multiplexy, "slyseno": list(self._slyseno), "zpravy": list(self._zpravy),
         }
 
     @callback
