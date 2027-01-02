@@ -17,6 +17,7 @@ from homeassistant.loader import async_get_integration
 from .api import ElcatChyba, ElcatOdmitnuto
 from .const import CONF_DRUH, DOMAIN, MODY, PANEL_CESTA, PANEL_PRVEK, PANEL_URL, STANICE
 from .coordinator import ElcatKoordinator
+from .ma import async_zaklad
 from .radio import RadioZamceno
 from .skener import POSLECH, POVELY, SkenerKoordinator
 
@@ -29,7 +30,7 @@ async def async_pridej_panel(hass: HomeAssistant) -> None:
         await hass.http.async_register_static_paths(
             [StaticPathConfig(PANEL_URL, str(soubor), cache_headers=False)]
         )
-        for povel in (ws_stanice, ws_radio, ws_povel, ws_skener_povel):
+        for povel in (ws_stanice, ws_radio, ws_povel, ws_skener_povel, ws_ma):
             websocket_api.async_register_command(hass, povel)
         data["panel_soubor"] = True
     if data.get("panel"):
@@ -173,3 +174,15 @@ async def ws_skener_povel(hass: HomeAssistant, connection: websocket_api.ActiveC
         connection.send_error(msg["id"], f"zamek_{err.duvod}", err.duvod)
     else:
         connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {vol.Required("type"): "elcat/ma", vol.Required("entry_id"): str, vol.Optional("novy_klic", default=False): bool}
+)
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_ma(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Začátek trvalých adres pro Music Assistant; na přání s novým klíčem (staré adresy tím přestanou platit)."""
+    if _koordinator(hass, connection, msg, ElcatKoordinator | SkenerKoordinator) is None:
+        return
+    connection.send_result(msg["id"], await async_zaklad(hass, msg["entry_id"], msg["novy_klic"]))

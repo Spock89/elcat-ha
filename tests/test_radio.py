@@ -311,3 +311,14 @@ async def test_prehravac_se_nerozehral(hass: HomeAssistant, prehravac) -> None:
     await nase.async_media_play()
     await _cas(hass, 50)
     assert stav().state == "idle"
+
+
+async def test_music_assistant_stanice(hass: HomeAssistant, zaznam, hass_ws_client, hass_client_no_auth) -> None:
+    ws = await hass_ws_client(hass)
+    await ws.send_json_auto_id({"type": "elcat/ma", "entry_id": zaznam.entry_id})
+    cesta = (await ws.receive_json())["result"]["cesta"]
+    klient = await hass_client_no_auth()
+    r = await klient.get(cesta + "zive.wav")
+    assert (r.status, r.headers["Content-Type"]) == (200, "audio/wav")
+    r.close()
+    assert (await klient.get(cesta + "p_14074000_usb.wav")).status == 404    # rádio se odsud neladí

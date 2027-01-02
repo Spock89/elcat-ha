@@ -184,3 +184,50 @@ def test_adpcm() -> None:
     assert list(v[0::2]) == sorted(v[0::2]) and v[0] > 0
     assert list(v[1::2]) == [-x for x in v[0::2]]
     assert rozbal_adpcm(d[:-1], 2) == b""
+
+
+async def test_music_assistant(hass: HomeAssistant, krabicka, zaznam, hass_ws_client, hass_client_no_auth) -> None:
+    """Trvalá adresa hraje bez přihlášení a stanici sama naladí; s ELCATem jen hraje."""
+    ws = await hass_ws_client(hass)
+    await ws.send_json_auto_id({"type": "elcat/ma", "entry_id": zaznam.entry_id})
+    cesta = (await ws.receive_json())["result"]["cesta"]
+    klient = await hass_client_no_auth()
+    assert (await klient.get(cesta.replace("/ma/", "/ma/x") + "zive.wav")).status == 404
+    assert (await klient.get(cesta + "p_1_fm.wav")).status == 404
+
+    r = await klient.get(cesta + "p_94600000_wfm.wav")
+    assert (r.status, r.headers["icy-name"]) == (200, "94.600 MHz WFM")
+    await _az(lambda: {"t": "povel", "akce": "poslech", "hz": 94_600_000, "druh": "wfm"} in krabicka.prijato)
+    r.close()
+
+    # DAB+: spustit blok, počkat na nabídku stanic, zvolit stanici.
+    r = await klient.get(cesta + "dab_12D_232f.wav")
+    await _az(lambda: {"t": "povel", "akce": "dab_spust", "blok": "12D"} in krabicka.prijato)
+    await krabicka.zmen(cinnost="posloucha", dab={"blok": "12D", "nazev": "ČRo", "hraje": "1", "stanice": [
+        {"sid": "1", "nazev": "Radiožurnál"}, {"sid": "232f", "nazev": "Vltava"}]})
+    await _az(lambda: {"t": "povel", "akce": "dab_stanice", "sid": "232f"} in krabicka.prijato)
+    r.close()
+    # Stanice si integrace pamatuje: nabídne je stránce a adresa nese jejich jméno.
+    assert {"id": "dab_12D_232f", "nazev": "Vltava · DAB+ 12D"} in zaznam.runtime_data._pro_stranku()["ma"]
+    r = await klient.get(cesta + "dab_12D_232f.wav")
+    assert r.headers["icy-name"] == "Vltava"
+    r.close()
+
+    # S ELCATem se neladí, zvuk ale hraje dál.
+    await krabicka.zmen(elcatu=1)
+    await _az(lambda: zaznam.runtime_data.elcatu == 1)
+    pred = len(krabicka.prijato)
+    r = await klient.get(cesta + "p_145500000_fmn.wav")
+    assert r.status == 200
+    await asyncio.sleep(0.2)
+    assert [p for p in krabicka.prijato[pred:] if p["t"] == "povel"] == []
+    r.close()
+
+    # Nový klíč staré adresy zruší.
+    await ws.send_json_auto_id({"type": "elcat/ma", "entry_id": zaznam.entry_id, "novy_klic": True})
+    nova = (await ws.receive_json())["result"]["cesta"]
+    assert nova != cesta
+    assert (await klient.get(cesta + "zive.wav")).status == 404
+    r = await klient.get(nova + "zive.wav")
+    assert r.status == 200
+    r.close()

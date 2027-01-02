@@ -25,7 +25,7 @@ const TEXTY = {
     },
     volne: "ovládání volné", vysilaTx: "vysílá", sila: "síla signálu", krok: "krok", dolu: "Ladit dolů o krok", nahoru: "Ladit nahoru o krok",
     kmitocet: "kmitočet v MHz", naladit: "Naladit", mod: "mód", prepni: "VFO A/B", vykon: "výkon W", nastavit: "Výkon W",
-    poslouchat: "▶ Poslouchat zde", zastavit: "■ Zastavit", hlasitost: "hlasitost",
+    poslouchat: "▶ Poslouchat zde", zastavit: "■ Zastavit", hlasitost: "hlasitost zde",
     hratNa: "Hrát na", vyber: "vyber přehrávač", hrat: "Hrát", stop: "Stop", ostatni: "Ostatní přehrávače",
     zpozdeni: "na přehrávači zní se zpožděním", spoustim: "spouštím…", zadny: "žádný přehrávač",
     pripojuji: "připojuji…", hraje: "hraje · zásoba {ms} ms", vypadky: " · výpadky {n}",
@@ -39,6 +39,10 @@ const TEXTY = {
     vyraditPopis: "Kanál se ve skenu dál vynechává", kanalu: "{n} kanálů", kolo: "kolo {s} s", rucne: "Ruční poslech", poslouchej: "Naladit",
     dab: "DAB+", blok: "multiplex", spustit: "Spustit", hledat: "Hledat", hledam: "hledám {h}/{c} · {b}", vseBloky: "Všechny bloky", nalezene: "Nalezené",
     slyseno: "Naposledy slyšeno", nicSlyseno: "Zatím nic.", zpravy: "Zprávy", nicZpravy: "Zatím žádné zprávy.", ticho: "připojeno · čeká se na provoz",
+    dodavka: "zvuk z krabičky {p} %", hlasPrehravace: "hlasitost přehrávače",
+    ma: "Music Assistant", maPopis: "Trvalé adresy do knihovny Music Assistantu (Rádia → přidat z adresy). Klepnutím se adresa zkopíruje. Stanici si skener po spuštění sám naladí, pokud ho neovládá ELCAT. Adresa funguje bez přihlášení, chrání ji jen klíč v ní.",
+    maZive: { stanice: "Rádio živě", skener: "Skener živě (co zrovna běží)" }, maKopirovat: "kopírovat", maHotovo: "Zkopírováno: {n}", maRucne: "Zkopíruj ručně:",
+    maNovy: "Nový klíč", maDotaz: "Všechny dosavadní adresy přestanou platit a v Music Assistantu je bude třeba přidat znovu. Pokračovat?",
   },
   en: {
     nacitam: "Loading…", zadna: "No ELCAT device is connected.",
@@ -62,6 +66,10 @@ const TEXTY = {
     vyraditPopis: "The scan keeps leaving this channel out", kanalu: "{n} channels", kolo: "round {s} s", rucne: "Manual listening", poslouchej: "Tune",
     dab: "DAB+", blok: "multiplex", spustit: "Start", hledat: "Search", hledam: "searching {h}/{c} · {b}", vseBloky: "All blocks", nalezene: "Found",
     slyseno: "Last heard", nicSlyseno: "Nothing yet.", zpravy: "Messages", nicZpravy: "No messages yet.", ticho: "connected · waiting for traffic",
+    dodavka: "audio from the box {p} %", hlasPrehravace: "player volume",
+    ma: "Music Assistant", maPopis: "Permanent addresses for the Music Assistant library (Radio → add from URL). Click to copy. The scanner tunes the station itself when played, unless ELCAT controls it. The address works without login and is protected only by the key in it.",
+    maZive: { stanice: "Radio live", skener: "Scanner live (whatever is on)" }, maKopirovat: "copy", maHotovo: "Copied: {n}", maRucne: "Copy manually:",
+    maNovy: "New key", maDotaz: "All current addresses stop working and have to be added to Music Assistant again. Continue?",
   },
 };
 
@@ -79,6 +87,7 @@ class Poslech {
     this.chce = false;
     this.pipat = true;
     this.napred = 0.6;                   // kolik sekund zvuku navíc smí čekat (sken posílá začátek hovoru naráz)
+    this.nejvicZasoba = 0.6;             // kam až smí zásoba po výpadcích vyrůst
     this.prerusovany = false;            // skener: mezi zastávkami je ticho a pak přijde víc zvuku naráz
   }
 
@@ -183,7 +192,7 @@ class Poslech {
     // Zásoba se řídí sama: po výpadku povyroste, po minutě klidu zase klesá.
     const t = c.currentTime;
     if (this._dalsi < t + 0.02) {
-      if (this._prislo > 5 && !this.prerusovany) { this._der++; this._zasoba = Math.min(0.6, this._zasoba + 0.1); this._posledniDera = t; }
+      if (this._prislo > 5 && !this.prerusovany) { this._der++; this._zasoba = Math.min(this.nejvicZasoba, this._zasoba + (this.nejvicZasoba > 1 ? 0.25 : 0.1)); this._posledniDera = t; }
       this._dalsi = t + this._zasoba;
     } else if (this._zasoba > 0.15 && t - this._posledniDera > 60) {
       this._zasoba = Math.max(0.15, this._zasoba - 0.05); this._posledniDera = t;
@@ -317,9 +326,13 @@ class ElcatPanel extends HTMLElement {
     this._("udaje").textContent = [
       s.kanalu ? t.kanalu.replace("{n}", s.kanalu) : "", s.kolo_ms ? t.kolo.replace("{s}", this._des(s.kolo_ms / 1000)) : "",
       s.ctcss ? "CTCSS " + this._des(s.ctcss) : "", s.teplota != null ? Math.round(s.teplota) + " °C" : "",
+      s.cinnost === "posloucha" && s.dodavka != null ? t.dodavka.replace("{p}", s.dodavka) : "",
     ].filter(Boolean).join(" · ");
     this._("hlaska").textContent = dabSt ? [dabSt.nazev, dabSt.text].filter(Boolean).join(" — ") : s.rds?.text || s.hlaska || "";
-    this._poslech.napred = s.cinnost === "skenuje" ? 8 : 0.35;
+    // Rozhlas (DAB+, FM) chodí po větších kusech a na zpoždění u něj nesejde; úzké módy se ladí sluchem.
+    const rozhlas = !!s.dab || s.druh === "WFM";
+    this._poslech.napred = s.cinnost === "skenuje" ? 8 : rozhlas ? 3 : 0.35;
+    this._poslech.nejvicZasoba = rozhlas ? 1.5 : 0.6;
     this._ukazZamek();
     const z = !!this._zamek, hraje = s.cinnost === "skenuje" && !!hz;
     this._("skenovat").disabled = z || !s.ma_sken;
@@ -352,6 +365,7 @@ class ElcatPanel extends HTMLElement {
         `<button class="radka" data-hz="${Number(x.hz)}" data-am="${x.am ? 1 : ""}" ${z ? "disabled" : ""}><span class="mono">${mhz(x.hz)}</span> ${x.am ? "AM" : "FM"}<small>${cas(x.cas)}</small></button>`).join("")
         || `<div class="nic">${t.nicSlyseno}</div>`;
     });
+    this._seznam("ma", [s.ma, !!this._ma], () => this._kresliMA(s.ma || []));
     this._seznam("zpravy", s.zpravy, () => {
       this._("zpravy").innerHTML = (s.zpravy || []).map((x) =>
         `<div class="zprava"><small>${cas(x.cas)} · ${esc(x.druh)} · ${esc(x.komu)}${x.hz ? " · " + mhz(x.hz) : ""}</small>${esc(x.text)}</div>`).join("")
@@ -475,6 +489,10 @@ class ElcatPanel extends HTMLElement {
   _stavPrehravace() {
     const id = this._("prehravac").value, s = id && this._hass.states[id];
     this._("hrat").disabled = this._("stop").disabled = !s;
+    // Hlasitost zvoleného přehrávače; při tažení se hodnotou z HA nepřepisuje.
+    const hl = s ? s.attributes.volume_level : null, pos = this._("hlasPrehravace");
+    this._("hlasPrehravaceRadek").hidden = hl == null;
+    if (hl != null && Date.now() > (this._hlasDo || 0)) { pos.value = Math.round(hl * 100); this._("hlasPrehravaceText").textContent = pos.value + " %"; }
     if (Date.now() < (this._prehravacDo || 0)) return;
     this._("prehravacStav").textContent = !s ? "" : s.state === "playing" ? (s.attributes.media_title || s.state) : this._t.zpozdeni;
   }
@@ -605,7 +623,19 @@ class ElcatPanel extends HTMLElement {
             <select class="roste" id="prehravac" aria-label="${t.hratNa}"></select>
             <button id="hrat" disabled>${t.hrat}</button><button id="stop" disabled>${t.stop}</button>
           </div>
+          <div id="hlasPrehravaceRadek" hidden>
+            <label class="radek" for="hlasPrehravace" style="margin-top:8px"><span>${t.hlasPrehravace}</span><span id="hlasPrehravaceText" class="mono"></span></label>
+            <input type="range" id="hlasPrehravace" min="0" max="100">
+          </div>
           <div id="prehravacStav" class="stav" role="status"></div>
+        </section>
+        <section id="maSekce" hidden>
+          <h2>${t.ma}</h2>
+          <div class="nic">${t.maPopis}</div>
+          <div id="ma" class="seznam" style="margin-top:8px"></div>
+          <div id="maStav" class="stav" role="status"></div>
+          <input id="maAdresa" class="mono" style="width:100%;box-sizing:border-box;margin-top:6px" readonly hidden aria-label="${t.maRucne}">
+          <div class="rada"><button id="maKlic">${t.maNovy}</button></div>
         </section>`;
   }
 
@@ -621,8 +651,52 @@ class ElcatPanel extends HTMLElement {
     this._("prehravac").onchange = () => { uloz("prehravac", this._("prehravac").value); this._prehravacDo = 0; this._stavPrehravace(); };
     this._("hrat").onclick = () => this._prehravac("play_media", { media_content_id: `media-source://elcat/${this._entry}/radio`, media_content_type: "music" });
     this._("stop").onclick = () => this._prehravac("media_stop", {});
+    const hp = this._("hlasPrehravace");
+    hp.oninput = () => { this._hlasDo = Date.now() + 3000; this._("hlasPrehravaceText").textContent = hp.value + " %"; };
+    hp.onchange = () => {
+      const id = this._("prehravac").value;
+      this._hlasDo = Date.now() + 3000;
+      if (id) this._hass.callService("media_player", "volume_set", { entity_id: id, volume_level: hp.value / 100 }).catch((e) => this._chyba(e.message || String(e)));
+    };
     this._klicPrehravacu = undefined;
     this._prehravace();
+    this._ma = undefined; this._maPolozky = [];
+    this._nactiMA(false);
+    this._("maKlic").onclick = () => { if (confirm(this._t.maDotaz)) this._nactiMA(true); };
+    this._("ma").onclick = (e) => { const r = e.target.closest("[data-ma]"); if (r) this._kopirujMA(r.dataset.ma, r.dataset.nazev); };
+  }
+
+  // Adresy pro Music Assistant: klíč zná jen správce, ostatním se oddíl neukáže.
+  async _nactiMA(novy) {
+    const entry = this._entry;
+    let d;
+    try { d = await this._hass.callWS({ type: "elcat/ma", entry_id: entry, novy_klic: novy }); } catch (e) { return; }
+    if (entry !== this._entry || !this._("maSekce")) return;
+    this._ma = (d.server || location.origin) + d.cesta;
+    this._("maSekce").hidden = false;
+    this._("maAdresa").hidden = true; this._("maStav").textContent = "";
+    this._kresliMA();
+  }
+
+  _kresliMA(polozky) {
+    if (polozky) this._maPolozky = polozky;
+    if (!this._ma) return;
+    const t = this._t;
+    const vse = [{ id: "zive", nazev: t.maZive[this._skener ? "skener" : "stanice"] }, ...this._maPolozky];
+    this._("ma").innerHTML = vse.map((x) =>
+      `<button class="radka" data-ma="${esc(x.id)}" data-nazev="${esc(x.nazev)}">${esc(x.nazev)}<small>${t.maKopirovat}</small></button>`).join("");
+  }
+
+  async _kopirujMA(id, nazev) {
+    const adresa = this._ma + id + ".wav", pole = this._("maAdresa");
+    let ok = false;
+    try { await navigator.clipboard.writeText(adresa); ok = true; } catch (e) { /* bez https schránka nejde */ }
+    pole.value = adresa; pole.hidden = ok;
+    if (!ok) {
+      pole.focus(); pole.select();
+      try { ok = document.execCommand("copy"); } catch (e) { ok = false; }
+    }
+    this._("maStav").textContent = ok ? this._t.maHotovo.replace("{n}", nazev) : this._t.maRucne;
   }
 
   _obsahSkeneru() {

@@ -21,6 +21,7 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: ElcatCo
             "entry": async_redact_data(dict(entry.data), SKRYT),
             "pripojeno": k.dostupny,
             "elcatu": k.elcatu,
+            "dodavka_zvuku": k.zvuk.dodavka,
             "stav": {x: k.stav[x] for x in k.stav if x not in ("dab", "dabHledani", "rds", "hlaska")},
         }
     return {

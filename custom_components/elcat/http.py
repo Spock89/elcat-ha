@@ -19,9 +19,13 @@ from homeassistant.core import HomeAssistant, callback
 from .api import ElcatChyba
 from .const import DOMAIN, ZVUK_KMITOCET
 from .coordinator import ElcatKoordinator
+from .ma import POLOZKA, async_plati
 from .skener import SkenerKoordinator
 from .symboly import async_ikona
 from .zvuk import Proud, wav_hlavicka
+
+# Kolik ticha dostane přehrávač hned na začátku; o tolik pak hraje později.
+_NASKOK_S = 3
 
 _JMENO_OBRAZKU = re.compile(r"^[A-Za-z0-9_\-.]+\.png$")
 
@@ -57,6 +61,7 @@ def async_registruj_pohledy(hass: HomeAssistant) -> None:
     hass.http.register_view(ElcatSymbolView)
     hass.http.register_view(ElcatPoslechView)
     hass.http.register_view(ElcatProudView)
+    hass.http.register_view(ElcatMAView)
     data["pohledy"] = True
 
 
@@ -203,8 +208,43 @@ class ElcatPoslechView(HomeAssistantView):
         return ws
 
 
+async def _proud(request: web.Request, k: ElcatKoordinator | SkenerKoordinator, nazev: str) -> web.StreamResponse:
+    """Živý zvuk jako nekonečný WAV."""
+    odpoved = web.StreamResponse(
+        headers={
+            "Content-Type": "audio/wav",
+            "Cache-Control": "no-store",
+            # Podle ní Music Assistant pozná živé vysílání (ne skladbu).
+            "icy-name": nazev.encode("ascii", "ignore").decode(),
+        }
+    )
+    await odpoved.prepare(request)
+    # Skener střídá formáty (hlas ze skenu, rozhlas, DAB+), stanice má jeden.
+    proud = Proud(48_000, 2) if k.zvuk.prerusovany else Proud(ZVUK_KMITOCET, 1)
+    p = k.zvuk.pridej()
+    smycka = asyncio.get_running_loop()
+    try:
+        await odpoved.write(wav_hlavicka(nazev, proud.kmitocet, proud.kanalu))
+        # Náskok: přehrávač tak má zásobu a kolísání sítě ani dodávky z krabičky neslyší jako výpadky.
+        await odpoved.write(bytes(int(_NASKOK_S * proud.kmitocet) * proud.kanalu * 2))
+        dalsi = smycka.time()
+        while True:
+            for kus in p.hned():
+                if kus is None:
+                    return odpoved
+                proud.dej(kus)
+            await odpoved.write(proud.vydej())
+            dalsi = max(dalsi + Proud.KROK_S, smycka.time() - 1)
+            await asyncio.sleep(max(0, dalsi - smycka.time()))
+    except ConnectionError:
+        pass  # přehrávač skončil
+    finally:
+        k.zvuk.odeber(p)
+    return odpoved
+
+
 class ElcatProudView(HomeAssistantView):
-    """Živý zvuk jako nekonečný WAV pro přehrávače (Music Assistant aj.)."""
+    """Živý zvuk pro přehrávače, které spouští HA (podepsanou adresou)."""
 
     url = "/api/elcat/proud/{entry_id}/radio.wav"
     name = "api:elcat:proud"
@@ -213,33 +253,28 @@ class ElcatProudView(HomeAssistantView):
         k = _zarizeni(request.app["hass"], entry_id)
         if k is None:
             return web.Response(status=HTTPStatus.NOT_FOUND)
-        nazev = k.config_entry.title
-        odpoved = web.StreamResponse(
-            headers={
-                "Content-Type": "audio/wav",
-                "Cache-Control": "no-store",
-                # Podle ní Music Assistant pozná živé vysílání (ne skladbu).
-                "icy-name": nazev.encode("ascii", "ignore").decode(),
-            }
-        )
-        await odpoved.prepare(request)
-        # Skener střídá formáty (hlas ze skenu, rozhlas, DAB+), stanice má jeden.
-        proud = Proud(48_000, 2) if k.zvuk.prerusovany else Proud(ZVUK_KMITOCET, 1)
-        p = k.zvuk.pridej()
-        smycka = asyncio.get_running_loop()
-        try:
-            await odpoved.write(wav_hlavicka(nazev, proud.kmitocet, proud.kanalu))
-            dalsi = smycka.time()
-            while True:
-                for kus in p.hned():
-                    if kus is None:
-                        return odpoved
-                    proud.dej(kus)
-                await odpoved.write(proud.vydej())
-                dalsi = max(dalsi + Proud.KROK_S, smycka.time() - 1)
-                await asyncio.sleep(max(0, dalsi - smycka.time()))
-        except ConnectionError:
-            pass  # přehrávač skončil
-        finally:
-            k.zvuk.odeber(p)
-        return odpoved
+        return await _proud(request, k, k.config_entry.title)
+
+
+class ElcatMAView(HomeAssistantView):
+    """Živý zvuk pro knihovnu Music Assistantu: trvalá adresa, místo přihlášení klíč v ní.
+
+    Adresa se stanicí (DAB+, kmitočet) skener při spuštění sama naladí — jen když
+    ho neovládá ELCAT; jinak hraje, co zrovna běží.
+    """
+
+    url = "/api/elcat/ma/{klic}/{entry_id}/{polozka}.wav"
+    name = "api:elcat:ma"
+    requires_auth = False
+
+    async def get(self, request: web.Request, klic: str, entry_id: str, polozka: str) -> web.StreamResponse:
+        hass: HomeAssistant = request.app["hass"]
+        co = POLOZKA.match(polozka)
+        if co is None or not await async_plati(hass, klic) or (k := _zarizeni(hass, entry_id)) is None:
+            return web.Response(status=HTTPStatus.NOT_FOUND)
+        if not isinstance(k, SkenerKoordinator):
+            if polozka != "zive":
+                return web.Response(status=HTTPStatus.NOT_FOUND)
+            return await _proud(request, k, k.config_entry.title)
+        k.nalad_pro_ma(co)
+        return await _proud(request, k, k.nazev_pro_ma(co))

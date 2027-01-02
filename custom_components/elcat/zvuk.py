@@ -7,9 +7,11 @@ a přehrávačů. Bez posluchačů se zvuk neposílá.
 from __future__ import annotations
 
 import asyncio
+from collections import deque
 from collections.abc import Callable
 import logging
 import struct
+import time
 from typing import NamedTuple
 
 import aiohttp
@@ -150,10 +152,29 @@ class ZvukSkeneru(Rozvod):
 
     fronta = 400
     prerusovany = True
+    _OKNO_S = 8
 
     def __init__(self, chci: Callable[[bool], None]) -> None:
         super().__init__()
         self._chci = chci
+        self._okno: deque[tuple[float, float]] = deque()    # (kdy přišlo, kolik vteřin zvuku)
+
+    @callback
+    def rozdej(self, kus: Kus) -> None:
+        ted = time.monotonic()
+        self._okno.append((ted, len(kus.data) / (2 * kus.kanalu * kus.kmitocet)))
+        while self._okno[0][0] < ted - self._OKNO_S:
+            self._okno.popleft()
+        super().rozdej(kus)
+
+    @property
+    def dodavka(self) -> int | None:
+        """Kolik procent zvuku za posledních pár vteřin z krabičky dorazilo (100 = plynule); None, když se neposlouchá."""
+        if not self.posluchaci or not self._okno or self._okno[-1][0] < time.monotonic() - 2:
+            return None
+        od = max(self._okno[0][0], time.monotonic() - self._OKNO_S)
+        doba = time.monotonic() - od
+        return round(100 * sum(s for _, s in self._okno) / doba) if doba > 3 else None
 
     @callback
     def prvni(self) -> None:

@@ -124,6 +124,14 @@ Jak stanici nainstalovat: [ELCAT stanice pro Raspberry Pi](https://github.com/Sp
 Ikony APRS stanic jsou ze sady [hessu/aprs-symbols](https://github.com/hessu/aprs-symbols)
 (stejné jako v ELCAT); stahují se z internetu.
 
+## Music Assistant
+
+Na stránce ELCAT je (pro správce) oddíl *Music Assistant* s trvalými adresami. Klepnutím se
+adresa zkopíruje; v Music Assistantu ji přidej mezi rádia (*Rádia → přidat z adresy*). Adresa se
+stanicí (kmitočet, DAB+) skener při spuštění sama naladí, pokud ho zrovna neovládá ELCAT.
+Adresy fungují bez přihlášení — chrání je jen dlouhý klíč, který je jejich součástí. Tlačítkem
+*Nový klíč* se všechny dosavadní adresy zruší.
+
 ## Volby
 
 - **Ukazovat APRS stanice na mapě HA** – zapne/vypne body na kartě Mapa.

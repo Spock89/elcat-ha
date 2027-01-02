@@ -11,6 +11,7 @@ from collections import deque
 from collections.abc import Callable
 from datetime import UTC, datetime
 import logging
+import re
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -42,6 +43,8 @@ POVELY = {
     "dab_spust": "dab_spust", "dab_stanice": "dab_stanice",
 }
 STAVY = ["skenuje", "posloucha", "dekoduje", "klid"]
+# Druh poslechu v adrese pro Music Assistant → druh pro krabičku.
+_DRUHY_MA = {"fm": "fm", "fmn": "fm-n", "am": "am", "wfm": "wfm", "usb": "usb", "lsb": "lsb", "cw": "cw"}
 
 type SkenerConfigEntry = ConfigEntry[SkenerKoordinator]
 
@@ -64,6 +67,9 @@ class SkenerKoordinator(DataUpdateCoordinator[None]):
         # Poslední stav od krabičky (prázdný = nepřipojeno nebo ještě nepřišel).
         self.stav: dict[str, Any] = {}
         self._multiplexy: list[dict[str, Any]] = []
+        # Stanice DAB+, jak je krabička kdy ukázala: blok → [{sid, nazev}]. Pro adresy do Music Assistantu.
+        self._dab_stanice: dict[str, list[dict[str, str]]] = {}
+        self._ladi: asyncio.Task[None] | None = None
         self._slyseno: deque[dict[str, Any]] = deque(maxlen=30)
         self._zpravy: deque[dict[str, Any]] = deque(maxlen=50)
 
@@ -73,6 +79,7 @@ class SkenerKoordinator(DataUpdateCoordinator[None]):
         """První přihlášení (chyba = HA to zkusí později), pak spojení drží úloha."""
         if ulozene := await self._ulozeni.async_load():
             self._multiplexy = ulozene.get("multiplexy", [])
+            self._dab_stanice = ulozene.get("stanice", {})
         try:
             self._spojeni = await self._klient.pripoj()
             # Stav přijde hned po přihlášení; entity tak nezačínají prázdné.
@@ -144,6 +151,9 @@ class SkenerKoordinator(DataUpdateCoordinator[None]):
     def _zpracuj(self, typ: str, d: Any) -> None:
         if typ == "zvuk":
             self.zvuk.rozdej(d)
+            # Stránka ukazuje, kolik zvuku dorazilo; při poslechu se jinak stav nemění.
+            if self._odberatele and self._ceka_stranka is None and not self._konec:
+                self._ceka_stranka = async_call_later(self.hass, 2, self._posli_strance)
             return
         if typ == "stav":
             if d.get("cinnost") == "skenuje" and (hz := d.get("hz")) and hz != self.stav.get("hz"):
@@ -151,7 +161,12 @@ class SkenerKoordinator(DataUpdateCoordinator[None]):
             hledani = d.get("dabHledani") or {}
             if hledani.get("nalezene") and not hledani.get("bezi") and hledani["nalezene"] != self._multiplexy:
                 self._multiplexy = hledani["nalezene"]
-                self._ulozeni.async_delay_save(lambda: {"multiplexy": self._multiplexy}, 5)
+                self._uloz()
+            if (dab := d.get("dab")) and dab.get("blok") and dab.get("stanice"):
+                stanice = [{"sid": x["sid"], "nazev": x["nazev"]} for x in dab["stanice"]]
+                if self._dab_stanice.get(dab["blok"]) != stanice:
+                    self._dab_stanice[dab["blok"]] = stanice
+                    self._uloz()
             self.stav = d
         elif typ == "zprava":
             self._zpravy.appendleft({
@@ -161,6 +176,9 @@ class SkenerKoordinator(DataUpdateCoordinator[None]):
         else:
             return
         self._zmena()
+
+    def _uloz(self) -> None:
+        self._ulozeni.async_delay_save(lambda: {"multiplexy": self._multiplexy, "stanice": self._dab_stanice}, 5)
 
     def _slysel(self, hz: float, am: bool) -> None:
         for stary in self._slyseno:
@@ -227,7 +245,7 @@ class SkenerKoordinator(DataUpdateCoordinator[None]):
             "nad_sumem": s.get("nadSumem"), "ctcss": s.get("ctcss"), "hlaska": s.get("hlaska"),
             "rds": s.get("rds"), "dab": s.get("dab"),
             "dab_hledani": hledani and {k: hledani.get(k) for k in ("bezi", "hotovo", "celkem", "prave", "hlaska")},
-            "multiplexy": self._multiplexy, "slyseno": list(self._slyseno), "zpravy": list(self._zpravy),
+            "dodavka": self.zvuk.dodavka, "ma": self._pro_ma(), "multiplexy": self._multiplexy, "slyseno": list(self._slyseno), "zpravy": list(self._zpravy),
         }
 
     @callback
@@ -253,6 +271,58 @@ class SkenerKoordinator(DataUpdateCoordinator[None]):
         self._odberatele.add(odberatel)
         odberatel(self._pro_stranku())
         return lambda: self._odberatele.discard(odberatel)
+
+    # ——— Music Assistant ———
+
+    def _pro_ma(self) -> list[dict[str, str]]:
+        """Co jde přidat do Music Assistantu: právě naladěný kmitočet a známé stanice DAB+."""
+        s, polozky = self.stav, []
+        if s.get("cinnost") == "posloucha" and not s.get("dab") and (hz := s.get("hz")) and s.get("druh"):
+            polozky.append({"id": f"p_{int(hz)}_{s['druh'].replace('-', '')}", "nazev": self.nazev_poslechu})
+        for blok, stanice in sorted(self._dab_stanice.items()):
+            polozky += [{"id": f"dab_{blok}_{x['sid']}", "nazev": f"{x['nazev'].strip()} · DAB+ {blok}"} for x in stanice]
+        return polozky
+
+    def nazev_pro_ma(self, polozka: re.Match[str]) -> str:
+        if blok := polozka["blok"]:
+            return next((x["nazev"].strip() for x in self._dab_stanice.get(blok, []) if x["sid"] == polozka["sid"]),
+                        f"DAB+ {blok}")
+        if polozka["hz"]:
+            return f"{int(polozka['hz']) / 1e6:.3f} MHz {_DRUHY_MA[polozka['druh']].upper()}"
+        return self.config_entry.title
+
+    @callback
+    def nalad_pro_ma(self, polozka: re.Match[str]) -> None:
+        """Přehrávač spustil adresu se stanicí: naladit, smí-li se. Nečeká se — zvuk mezitím běží."""
+        if not (polozka["blok"] or polozka["hz"]):
+            return
+        if self._ladi:
+            self._ladi.cancel()
+        self._ladi = self.config_entry.async_create_background_task(self.hass, self._nalad(polozka), "elcat skener ladění")
+
+    async def _nalad(self, polozka: re.Match[str]) -> None:
+        try:
+            if polozka["hz"]:
+                hz, druh, s = int(polozka["hz"]), _DRUHY_MA[polozka["druh"]], self.stav
+                if not (s.get("cinnost") == "posloucha" and not s.get("dab") and s.get("hz") == hz and s.get("druh") == druh):
+                    await self.povel("poslech", hz=hz, druh=druh)
+                return
+            blok, sid = polozka["blok"], polozka["sid"]
+            if (self.stav.get("dab") or {}).get("blok") != blok:
+                await self.povel("dab_spust", blok=blok)
+            # Multiplex se chvíli chytá; stanice jde zvolit, až ji krabička nabídne.
+            async with asyncio.timeout(40):
+                while True:
+                    dab = self.stav.get("dab") or {}
+                    if dab.get("blok") == blok and any(x["sid"] == sid for x in dab.get("stanice", [])):
+                        break
+                    await asyncio.sleep(0.5)
+            if dab.get("hraje") != sid:
+                await self.povel("dab_stanice", sid=sid)
+        except RadioZamceno as err:
+            _LOGGER.debug("Music Assistant: neladí se (%s), hraje, co běží", err.duvod)
+        except TimeoutError:
+            _LOGGER.debug("Music Assistant: stanice %s v bloku %s se neobjevila", polozka["sid"], polozka["blok"])
 
     # ——— Povely ———
 

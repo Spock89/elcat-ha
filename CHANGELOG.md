@@ -1,5 +1,12 @@
 # Změny
 
+## 0.7.0
+
+- **Music Assistant:** na stránce ELCAT je oddíl s trvalými adresami, které jdou přidat do knihovny Music Assistantu jako rádia (Rádia → přidat z adresy): živý zvuk rádia a skeneru, právě naladěný kmitočet a stanice DAB+, které už skener jednou ukázal. Spuštěním se skener sám naladí, pokud ho neovládá ELCAT. Adresy fungují bez přihlášení, chrání je klíč, který jde na stránce vyměnit; oddíl vidí jen správce.
+- Skener: při poslechu stránka ukazuje, kolik zvuku z krabičky dorazilo (100 % = plynule).
+- „Hrát na“: přehrávač dostane na začátku tři vteřiny náskoku, takže kolísání sítě neslyší jako výpadky (hraje o to později); na stránce přibyla hlasitost zvoleného přehrávače.
+- Skener v prohlížeči: rozhlas (DAB+, FM) se už nezahazuje, když zvuk přijde po větších dávkách.
+
 ## 0.6.0
 
 - **Skener** (krabička s SDR) jako další zařízení: *Přidat integraci → ELCAT → Skener*. Potřebuje krabičku 0.4.5 nebo novější a na ní zapnuté rozhraní pro Home Assistant (na Pi `elcat` → Skener). Home Assistant se pro krabičku nepočítá jako ELCAT.
