@@ -218,7 +218,7 @@ def test_proud() -> None:
     assert not any(p.vydej(0.04))    # 0,9 s ještě nestačí
     p.dej(kus)
     vydano = p.vydej(0.08)
-    assert vydano.count(struct.pack("<hh", 1000, 1000)) == 48_000 and len(vydano) == 192_000    # celý náskok, nic navíc
+    assert vydano.count(struct.pack("<hh", 1000, 1000)) == 48_000 and len(vydano) == 192_000 + 7680    # krok ticha a celý náskok
     assert p.vydej(0.12) == b""      # zdroj mlčí krátce: přehrávač má z čeho hrát
     p.dej(kus)
     assert len(p.vydej(0.16)) == 19_200
@@ -230,16 +230,17 @@ def test_proud_po_davkach() -> None:
     p = Proud(48_000, 2, 6.0)
     davka = Kus(bytes([1, 0] * 230_400), 48_000, 2)    # 2,4 s
     prijde = {max(0, round((i * 2.4 + nahoda.uniform(-0.8, 0.8)) / 0.04)) for i in range(120)}
-    ticho_po_startu = 0.0
+    ticho_po_startu, hraje = 0.0, False
     nejmin = 99.0
     for krok in range(7000):
         if krok in prijde:
             p.dej(davka)
         pred = p.ticha_s
         p.vydej(krok * 0.04)
-        if p._zacatek is not None:
+        if hraje:
             ticho_po_startu += p.ticha_s - pred
             nejmin = min(nejmin, p._napred_s)
+        hraje = hraje or not p._nabira
     assert ticho_po_startu == 0 and p.der == 0
     assert nejmin > 1.5    # tolik má přehrávač v nejhorší chvíli navíc
 
@@ -263,12 +264,32 @@ def test_proud_pri_zdrzeni() -> None:
 
 
 def test_proud_pri_mlceni() -> None:
-    """Zdroj zmlkne (sken mezi hovory): ticho drží přehrávači polovinu náskoku, spojení nevyhladoví."""
+    """Zdroj zmlkne (sken mezi hovory): ticho drží přehrávači čtvrtinu náskoku, spojení nevyhladoví."""
     p = Proud(48_000, 2, 2.0)
     p.dej(Kus(bytes([1, 0] * 192_000), 48_000, 2))    # 2 s
-    assert len(p.vydej(0.0)) == 384_000
+    assert len(p.vydej(0.0)) == 384_000 + 7680
     celkem = sum(len(p.vydej(0.04 * i)) for i in range(1, 251)) / 192_000    # 10 s mlčení
-    assert 8.9 < celkem < 9.1 and p.der == 1
+    assert 8.4 < celkem < 8.6 and p.der == 1
+
+
+def test_proud_po_hledani_stanic() -> None:
+    """Po minutách ticha (hledání DAB+) se náskok nabere znovu celý a zvuk pak jde bez děr."""
+    nahoda = random.Random(1)
+    p = Proud(48_000, 2, 6.0)
+    davka = Kus(bytes([1, 0] * 230_400), 48_000, 2)    # 2,4 s
+    casy = [i * 2.4 + nahoda.uniform(0, 1) for i in range(9)] + [262 + i * 2.4 + nahoda.uniform(0, 1) for i in range(60)]
+    prijde = {round(c / 0.04) for c in casy}
+    ticho_ve_zvuku, hraje = 0.0, False
+    for krok in range(int(400 / 0.04)):
+        if krok in prijde:
+            p.dej(davka)
+        pred = p.ticha_s
+        out = p.vydej(krok * 0.04)
+        if krok * 0.04 > 262:
+            if hraje:
+                ticho_ve_zvuku += p.ticha_s - pred
+            hraje = hraje or any(out)
+    assert hraje and ticho_ve_zvuku == 0 and p.der == 1 and p.zahozeno_s == 0
 
 
 def test_adpcm() -> None:

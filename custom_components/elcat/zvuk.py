@@ -230,8 +230,10 @@ class Proud:
     dostával zvuk jen tempem hraní, zásobu by nikdy neměl a každé zakolísání by bylo
     slyšet. Proto se nejdřív nabere `naskok_s` skutečného zvuku (mezitím jde ticho
     tempem hraní, aby spojení žilo) a ten se pošle naráz. Potom jde zvuk tak, jak
-    přichází — i po dávkách. Ticho se doplňuje, jen když zdroj mlčí tak dlouho, že
-    by přehrávači zásoba klesla pod polovinu náskoku (skener mezi hovory, přeladění).
+    přichází — i po dávkách. Když zdroj mlčí tak dlouho, že by přehrávači zásoba
+    došla (hledání stanic, přeladění, sken mezi hovory), drží ji nad nulou ticho
+    a náskok se nabírá celý znovu; jinak by se po návratu hrálo skoro bez zásoby
+    a každá opožděná dávka by byla slyšet.
     """
 
     KROK_S = 0.04
@@ -249,9 +251,9 @@ class Proud:
         self._zbytek = 0.0    # zaokrouhlení při převodu vzorkování
         self._ted: float | None = None       # čas posledního `vydej`
         self._od_dat_s = 0.0                 # jak dlouho nic nepřišlo
-        self._zacatek: float | None = None   # kdy odešel náskok (None = ještě se nabírá)
+        self._nabira = True                  # nabírá se náskok, zatím jde ticho
+        self._podlaha_s = 0.0                # pod kolik nesmí zásoba přehrávače klesnout (na začátku žádnou nemá)
         self._napred_s = 0.0                 # kolik zvuku má přehrávač navíc proti hodinám
-        self._mlci = False
         # Pro přehled na stránce.
         self.poslano_s = 0.0
         self.ticha_s = 0.0
@@ -292,33 +294,31 @@ class Proud:
         uplynulo = ted - self._ted if self._ted is not None else self.KROK_S
         self._ted = ted
         self._od_dat_s += uplynulo
-        if self._zacatek is None:
-            mam_s = len(self._zasobnik) / self._bajtu_s
-            if mam_s < self._naskok_s and not (mam_s and self._od_dat_s > self._CEKAT_S):
-                out = self._ticho(uplynulo)
-                self.poslano_s += len(out) / self._bajtu_s
-                return out
-            self._zacatek = ted
-            self._napred_s = 0.0
-        else:
-            self._napred_s -= uplynulo
-        out = bytes(self._zasobnik)
-        self._zasobnik.clear()
-        self._napred_s += len(out) / self._bajtu_s
-        if (navic := self._napred_s - self._naskok_s - self._NAVIC_S) > 0:
-            # Zdroj dodal víc, než se stihne přehrát: zahodit nejstarší, ať zpoždění neroste.
-            n = min(len(out), int(navic * self.kmitocet) * self._ramec)
-            out = out[n:]
-            self._napred_s -= n / self._bajtu_s
-            self.zahozeno_s += n / self._bajtu_s
-        if (chybi := self._naskok_s / 2 - self._napred_s) > 0:
-            if not self._mlci and not out:
-                self.der += 1
-            self._mlci = True
-            ticho = self._ticho(chybi)
-            self._napred_s += len(ticho) / self._bajtu_s
-            out += ticho
-        elif out:
-            self._mlci = False
+        self._napred_s -= uplynulo
+        mam_s = len(self._zasobnik) / self._bajtu_s
+        if not self._nabira and self._napred_s + mam_s < self._podlaha_s:
+            self._nabira = True
+            self.der += 1
+        out = b""
+        if self._nabira:
+            if (chybi := self._podlaha_s - self._napred_s) > 0:
+                out = self._ticho(chybi)
+                self._napred_s += len(out) / self._bajtu_s
+            # Hrát se začne s plným náskokem, nebo když už nic dalšího nechodí (krátký hovor).
+            self._nabira = self._napred_s + mam_s < self._naskok_s - 0.001 and not (
+                mam_s and self._od_dat_s > self._CEKAT_S
+            )
+        if not self._nabira:
+            self._podlaha_s = self._naskok_s / 4
+            zvuk = bytes(self._zasobnik)
+            self._zasobnik.clear()
+            self._napred_s += mam_s
+            if (navic := self._napred_s - self._naskok_s - self._NAVIC_S) > 0:
+                # Zdroj dodal víc, než se stihne přehrát: zahodit nejstarší, ať zpoždění neroste.
+                n = min(len(zvuk), int(navic * self.kmitocet) * self._ramec)
+                zvuk = zvuk[n:]
+                self._napred_s -= n / self._bajtu_s
+                self.zahozeno_s += n / self._bajtu_s
+            out += zvuk
         self.poslano_s += len(out) / self._bajtu_s
         return out

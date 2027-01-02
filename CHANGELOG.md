@@ -1,5 +1,9 @@
 # Změny
 
+## 0.8.1
+
+- Reproduktor a Music Assistant: po delším tichu (hledání stanic DAB+, přeladění) se náskok zvuku nabere znovu celý. Dosud se pokračovalo s poloviční zásobou a zvuk byl přerušovaný.
+
 ## 0.8.0
 
 - **Nová podoba stránky ELCAT.** Nahoře displej s tím, co hraje (název stanice a vysílaný text, jinak kmitočet), pod ním stupnice; klepnutím na ni se naladí kmitočet, u DAB+ multiplex. Ovládání je v záložkách: skener má DAB+, Ladění a Sken, rádio Ladění, SSTV a APRS.
