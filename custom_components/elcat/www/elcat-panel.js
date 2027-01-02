@@ -88,6 +88,7 @@ class Poslech {
     this.pipat = true;
     this.napred = 0.6;                   // kolik sekund zvuku navíc smí čekat (sken posílá začátek hovoru naráz)
     this.nejvicZasoba = 0.6;             // kam až smí zásoba po výpadcích vyrůst
+    this.zakladZasoba = 0.15;            // s čím se začíná a kam se po klidu vrací
     this.prerusovany = false;            // skener: mezi zastávkami je ticho a pak přijde víc zvuku naráz
   }
 
@@ -192,10 +193,11 @@ class Poslech {
     // Zásoba se řídí sama: po výpadku povyroste, po minutě klidu zase klesá.
     const t = c.currentTime;
     if (this._dalsi < t + 0.02) {
-      if (this._prislo > 5 && !this.prerusovany) { this._der++; this._zasoba = Math.min(this.nejvicZasoba, this._zasoba + (this.nejvicZasoba > 1 ? 0.25 : 0.1)); this._posledniDera = t; }
+      if (this._prislo > 5 && (!this.prerusovany || this.nejvicZasoba > 1)) { this._der++; this._zasoba = Math.min(this.nejvicZasoba, Math.max(this._zasoba, this.zakladZasoba) + (this.nejvicZasoba > 1 ? 0.5 : 0.1)); this._posledniDera = t; }
+      this._zasoba = Math.min(this.nejvicZasoba, Math.max(this._zasoba, this.zakladZasoba));
       this._dalsi = t + this._zasoba;
-    } else if (this._zasoba > 0.15 && t - this._posledniDera > 60) {
-      this._zasoba = Math.max(0.15, this._zasoba - 0.05); this._posledniDera = t;
+    } else if (this._zasoba > this.zakladZasoba && t - this._posledniDera > 60) {
+      this._zasoba = Math.max(this.zakladZasoba, this._zasoba - 0.05); this._posledniDera = t;
     }
     if (this._dalsi > t + this._zasoba + this.napred) return;    // síť vychrlila moc naráz → zahodit, ať neroste zpoždění
     const z = c.createBufferSource();
@@ -331,8 +333,10 @@ class ElcatPanel extends HTMLElement {
     this._("hlaska").textContent = dabSt ? [dabSt.nazev, dabSt.text].filter(Boolean).join(" — ") : s.rds?.text || s.hlaska || "";
     // Rozhlas (DAB+, FM) chodí po větších kusech a na zpoždění u něj nesejde; úzké módy se ladí sluchem.
     const rozhlas = !!s.dab || s.druh === "WFM";
-    this._poslech.napred = s.cinnost === "skenuje" ? 8 : rozhlas ? 3 : 0.35;
-    this._poslech.nejvicZasoba = rozhlas ? 1.5 : 0.6;
+    // DAB+ dekodér vydává zvuk po dávkách dlouhých i přes vteřinu: zásoba musí dávku i mezeru po ní pokrýt.
+    this._poslech.napred = s.cinnost === "skenuje" ? 8 : rozhlas ? 6 : 0.35;
+    this._poslech.nejvicZasoba = rozhlas ? 4 : 0.6;
+    this._poslech.zakladZasoba = rozhlas ? 1 : 0.15;
     this._ukazZamek();
     const z = !!this._zamek, hraje = s.cinnost === "skenuje" && !!hz;
     this._("skenovat").disabled = z || !s.ma_sken;

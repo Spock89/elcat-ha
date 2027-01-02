@@ -152,7 +152,7 @@ class ZvukSkeneru(Rozvod):
 
     fronta = 400
     prerusovany = True
-    _OKNO_S = 8
+    _OKNO_S = 20
 
     def __init__(self, chci: Callable[[bool], None]) -> None:
         super().__init__()
@@ -172,9 +172,9 @@ class ZvukSkeneru(Rozvod):
         """Kolik procent zvuku za posledních pár vteřin z krabičky dorazilo (100 = plynule); None, když se neposlouchá."""
         if not self.posluchaci or not self._okno or self._okno[-1][0] < time.monotonic() - 2:
             return None
-        od = max(self._okno[0][0], time.monotonic() - self._OKNO_S)
-        doba = time.monotonic() - od
-        return round(100 * sum(s for _, s in self._okno) / doba) if doba > 3 else None
+        # Od prvního kusu po poslední: první kus se nepočítá, jeho zvuk patří času před ním.
+        doba = self._okno[-1][0] - self._okno[0][0]
+        return round(100 * (sum(s for _, s in self._okno) - self._okno[0][1]) / doba) if doba > 3 else None
 
     @callback
     def prvni(self) -> None:

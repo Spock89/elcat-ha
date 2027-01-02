@@ -33,6 +33,8 @@ _LOGGER = logging.getLogger(__name__)
 _ZNOVU_S = (2, 5, 15, 30)
 # Stránka se překresluje nejvýš takhle často.
 _STRANKA_S = 0.4
+# Jak často dostane otevřená stránka stav, i když se nic nemění (stránka po 6 s ticha odběr obnovuje).
+_TEP_S = 2.5
 
 # Druhy ručního poslechu, jak je nabízí stránka.
 POSLECH = ["FM", "FM-N", "AM", "WFM", "USB", "LSB", "CW"]
@@ -61,6 +63,7 @@ class SkenerKoordinator(DataUpdateCoordinator[None]):
         self._odberatele: set[Callable[[dict[str, Any]], None]] = set()
         self._ceka_stranka: Callable[[], None] | None = None
         self._konec = False
+        self._tep: Callable[[], None] | None = None
         self._pro_entity: tuple[Any, ...] | None = None
         self._ulozeni: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}_skener_{entry.entry_id}")
         self.zvuk = ZvukSkeneru(self._chci_zvuk)
@@ -132,6 +135,9 @@ class SkenerKoordinator(DataUpdateCoordinator[None]):
         if self._ceka_stranka:
             self._ceka_stranka()
             self._ceka_stranka = None
+        if self._tep:
+            self._tep()
+            self._tep = None
 
     @callback
     def _chci_zvuk(self, _: bool) -> None:
@@ -151,9 +157,6 @@ class SkenerKoordinator(DataUpdateCoordinator[None]):
     def _zpracuj(self, typ: str, d: Any) -> None:
         if typ == "zvuk":
             self.zvuk.rozdej(d)
-            # Stránka ukazuje, kolik zvuku dorazilo; při poslechu se jinak stav nemění.
-            if self._odberatele and self._ceka_stranka is None and not self._konec:
-                self._ceka_stranka = async_call_later(self.hass, 2, self._posli_strance)
             return
         if typ == "stav":
             if d.get("cinnost") == "skenuje" and (hz := d.get("hz")) and hz != self.stav.get("hz"):
@@ -270,7 +273,19 @@ class SkenerKoordinator(DataUpdateCoordinator[None]):
         """Přihlásí odběr stavu pro stránku. Vrátí odhlášení."""
         self._odberatele.add(odberatel)
         odberatel(self._pro_stranku())
+        if self._tep is None and not self._konec:
+            self._tep = async_call_later(self.hass, _TEP_S, self._tepni)
         return lambda: self._odberatele.discard(odberatel)
+
+    @callback
+    def _tepni(self, _: datetime) -> None:
+        """Krabička mluví jen při změně; stránka podle pravidelných zpráv pozná, že odběr žije."""
+        self._tep = None
+        if not self._odberatele or self._konec:
+            return
+        self._tep = async_call_later(self.hass, _TEP_S, self._tepni)
+        if self._ceka_stranka is None:
+            self._posli_strance(_)
 
     # ——— Music Assistant ———
 

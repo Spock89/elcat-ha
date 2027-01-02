@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import timedelta
 import struct
 
 import pytest
@@ -14,8 +15,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
 
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
 
 from custom_components.elcat.const import CONF_DRUH, DOMAIN, SKENER
 from custom_components.elcat.krabicka import rozbal_adpcm
@@ -145,6 +147,17 @@ async def test_stranka(hass: HomeAssistant, krabicka, zaznam, hass_ws_client) ->
     assert (s["hz"], s["druh"], s["kanalu"], s["ma_sken"]) == (127_000_000, "AM", 12, True)
     assert (s["slyseno"][0]["hz"], s["slyseno"][0]["am"]) == (127_000_000, True)
     assert (s["zpravy"][0]["text"], s["zpravy"][0]["cas"]) == ("ahoj", "2027-01-02T00:00:00+00:00")
+
+
+async def test_stranka_v_klidu(hass: HomeAssistant, krabicka, zaznam, hass_ws_client) -> None:
+    """I když se u krabičky nic neděje, stránka dostává stav dál — jinak by ji brala za odpojenou."""
+    ws = await hass_ws_client(hass)
+    await ws.send_json_auto_id({"type": "elcat/radio", "entry_id": zaznam.entry_id})
+    assert (await ws.receive_json())["success"]
+    await ws.receive_json()
+    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=3))
+    async with asyncio.timeout(2):
+        assert (await ws.receive_json())["event"]["cinnost"] == "skenuje"
 
 
 async def test_navrat_spojeni(hass: HomeAssistant, krabicka, zaznam) -> None:

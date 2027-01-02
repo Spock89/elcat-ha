@@ -1,5 +1,11 @@
 # Změny
 
+## 0.7.1
+
+- Skener v prohlížeči: DAB+ a FM rozhlas mají větší zásobu (dekodér DAB+ vydává zvuk po dávkách dlouhých i přes vteřinu), takže hrají bez děr, jen o pár vteřin později.
+- Skener: stránka už se každých pár vteřin nepřekresluje, když se u krabičky nic nemění.
+- Měřič „zvuk z krabičky“ už dávky nepočítá jako víc než 100 %.
+
 ## 0.7.0
 
 - **Music Assistant:** na stránce ELCAT je oddíl s trvalými adresami, které jdou přidat do knihovny Music Assistantu jako rádia (Rádia → přidat z adresy): živý zvuk rádia a skeneru, právě naladěný kmitočet a stanice DAB+, které už skener jednou ukázal. Spuštěním se skener sám naladí, pokud ho neovládá ELCAT. Adresy fungují bez přihlášení, chrání je klíč, který jde na stránce vyměnit; oddíl vidí jen správce.
