@@ -42,7 +42,8 @@ V postranním panelu přibude **ELCAT**. Nahoře se přepíná mezi rádiem a sk
 - **Skener, DAB+** – stanice jako dlaždice; známou stanici spustí jedno klepnutí.
 - **Skener, Ladění** – kmitočet a druh (FM, AM, WFM, USB, LSB, CW).
 - **Skener, Sken** – skenovat a zastavit, podržet, přeskočit a vyřadit kanál, naposledy slyšené
-  kanály. Skenuje se naposledy zadaný sken z ELCATu; nový rozsah se zadává v ELCATu.
+  kanály. Skenuje se buď naposledy zadaný sken z ELCATu,
+  nebo vybraná pásma a vlastní rozsah (krabička od verze 0.4.6).
 - **Přehrávač** – hraje v prohlížeči, i přes internet (zvuk jde přes Home Assistant), nebo na
   vybraném reproduktoru, třeba z Music Assistantu. Na reproduktoru zvuk začne po několika
   sekundách a zůstává zpožděný; na ladění podle sluchu je poslech v prohlížeči.

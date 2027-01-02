@@ -153,6 +153,28 @@ async def test_sken_do_radia(hass: HomeAssistant, krabicka, zaznam, hass_ws_clie
     assert s["hz"] == 94_600_000 and s["slyseno"][0]["hz"] == 145_500_000
 
 
+async def test_vyber_skenu(hass: HomeAssistant, krabicka, zaznam, hass_ws_client) -> None:
+    """Pásma z krabičky dostane stránka a vybraný sken jde krabičce i s vlastním rozsahem."""
+    k = zaznam.runtime_data
+    assert k._pro_stranku()["sken"] is None    # krabička do 0.4.5 pásma neposílá
+    pasma = {"pasma": [{"id": "v:2 m", "nazev": "2 m", "useky": [[144e6, 146e6]], "kanalu": 3}], "vyber": None, "vyrazene": [145.5e6]}
+    await krabicka.posli(t="pasma", **pasma)
+    await _az(lambda: k._pro_stranku()["sken"] == pasma)
+    ws = await hass_ws_client(hass)
+    assert (await _povel(ws, zaznam, "sken_vyber", pasma=["v:2 m"], hledat=False))["success"]
+    assert (await _povel(ws, zaznam, "sken_vyber", pasma=[], od=438e6, do=440e6, hledat=True))["success"]
+    assert (await _povel(ws, zaznam, "vrat", hz=145.5e6))["success"]
+    assert not (await _povel(ws, zaznam, "sken_vyber", hledat=True))["success"]
+    await _az(lambda: len(krabicka.prijato) == 3)
+    assert krabicka.prijato == [
+        {"t": "povel", "akce": "skenuj", "pasma": ["v:2 m"], "hledat": False},
+        {"t": "povel", "akce": "skenuj", "pasma": [], "od": 438e6, "do": 440e6, "hledat": True},
+        {"t": "povel", "akce": "vrat", "hz": 145.5e6},
+    ]
+    await krabicka.posli(t="nelze", duvod="vyber")
+    await _az(lambda: k._pro_stranku()["nelze"] == {"cislo": 1, "duvod": "vyber"})
+
+
 async def test_zamek(hass: HomeAssistant, krabicka, zaznam, hass_ws_client) -> None:
     await krabicka.zmen(elcatu=1)
     await _az(lambda: zaznam.runtime_data.elcatu == 1)

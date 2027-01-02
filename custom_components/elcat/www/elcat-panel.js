@@ -45,6 +45,10 @@ const TEXTY = {
     skenovat: "Skenovat", zastavitSken: "Zastavit sken", podrzet: "Podržet", pustit: "Pustit", preskocit: "Přeskočit", vyradit: "Vyřadit",
     samostatne: "Příjem bez ELCATu", nenisken: "Skenování zatím žádný ELCAT nezadal. Spusť ho jednou z ELCATu, pak půjde i odsud.",
     vyraditPopis: "Kanál se ve skenu dál vynechává", kanalu: "{n} kanálů", kolo: "kolo {s} s", praveHraje: "právě hraje", poslouchej: "Poslouchat",
+    coSken: "Co skenovat", jakoElcat: "Jako naposledy z ELCATu", vlastniRozsah: "Vlastní rozsah v MHz", od: "od", doo: "do", hledatNove: "Hledat ve výběru i nové kanály",
+    vyberPopis: "Číslo u pásma říká, kolik v něm krabička zná kanálů s nadějí na hovor. Práh, dozvuk a ostatní nastavení zůstává podle ELCATu.",
+    nicVyber: "Ve výběru není žádný známý kanál. Zapni hledání nových kanálů.", nelzeSken: "ELCAT zatím žádný sken nezadal, vyber pásmo.", nelzePovel: "Krabička povel odmítla",
+    vyrazene: "Vyřazené kanály ({n})", vratit: "Vrátit",
     vstup: "Co sken zachytí, pustit do hrajícího rádia", vstoupil: "Ze skenu: {k}",
     blok: "Vyber multiplex", hledat: "Najít stanice", hledam: "Hledám {h}/{c}, {b}", stanic: "stanic: {n}", vseBloky: "Ostatní bloky", nalezene: "Nalezené",
     zadneStanice: "V tomhle multiplexu zatím žádné stanice neznám. Vyber jiný, nebo dej Najít stanice.",
@@ -76,6 +80,10 @@ const TEXTY = {
     skenovat: "Scan", zastavitSken: "Stop scan", podrzet: "Hold", pustit: "Release", preskocit: "Skip", vyradit: "Exclude",
     samostatne: "Reception without ELCAT", nenisken: "No ELCAT has set up a scan yet. Start it once from ELCAT, then it works from here too.",
     vyraditPopis: "The scan will skip this channel from now on", kanalu: "{n} channels", kolo: "cycle {s} s", praveHraje: "playing now", poslouchej: "Listen",
+    coSken: "What to scan", jakoElcat: "As last set in ELCAT", vlastniRozsah: "Custom range in MHz", od: "from", doo: "to", hledatNove: "Also look for new channels in the selection",
+    vyberPopis: "The number shows how many channels with a chance of speech the box knows in the band. Threshold, hang time and other settings stay as set in ELCAT.",
+    nicVyber: "No known channel in the selection. Turn on looking for new channels.", nelzeSken: "ELCAT has not set up a scan yet, choose a band.", nelzePovel: "The box rejected the command",
+    vyrazene: "Excluded channels ({n})", vratit: "Restore",
     vstup: "Let scan catches break into the playing radio", vstoupil: "From scan: {k}",
     blok: "Choose a multiplex", hledat: "Find stations", hledam: "Searching {h}/{c}, {b}", stanic: "stations: {n}", vseBloky: "Other blocks", nalezene: "Found",
     zadneStanice: "No stations known in this multiplex yet. Choose another one, or use Find stations.",
@@ -389,6 +397,11 @@ class ElcatPanel extends HTMLElement {
     this._poslech.nejvicZasoba = rozhlas ? 4 : 0.6;
     this._poslech.zakladZasoba = rozhlas ? 1 : 0.15;
 
+    if (s.nelze && s.nelze.cislo !== this._nelze) {
+      if (s.nelze.duvod === "vyber") { clearTimeout(this._vyberCas); this._vyberMuj = true; }    // rozdělaná volba zůstane k opravě
+      if (this._nelze != null && s.nelze.duvod !== "elcat") this._chyba({ vyber: t.nicVyber, sken: t.nelzeSken }[s.nelze.duvod] || t.nelzePovel);
+      this._nelze = s.nelze.cislo;
+    }
     this._ukazDab(s);
     this._ukazSken(s);
     if (this.shadowRoot.activeElement !== this._("novy") && hz && s.cinnost === "posloucha" && !dab) this._("novy").value = this._mhz(hz);
@@ -440,14 +453,16 @@ class ElcatPanel extends HTMLElement {
 
   _ukazSken(s) {
     const t = this._t, bezi = s.cinnost === "skenuje";
-    this._seznam("skenTl", [bezi, s.podrzeno, s.ma_sken, !!s.hz, s.samostatne, this._zamek, s.vstup?.zapnuto], () => {
+    this._ukazVyber(s, bezi);
+    const maCo = s.ma_sken || this._maVyber();
+    this._seznam("skenTl", [bezi, s.podrzeno, maCo, !!s.sken, !!s.hz, s.samostatne, this._zamek, s.vstup?.zapnuto], () => {
       const b = this._("skenovat");
       b.textContent = bezi ? t.zastavitSken : t.skenovat;
-      b.disabled = !!this._zamek || (!bezi && !s.ma_sken);
+      b.disabled = !!this._zamek || (!bezi && !maCo);
       this._("podrz").textContent = s.podrzeno ? t.pustit : t.podrzet;
       for (const id of ["podrz", "preskoc", "vyrad"]) this._(id).disabled = !!this._zamek || !bezi || !s.hz;
       this._("samostatne").hidden = !s.samostatne?.length;
-      this._("neniSken").hidden = !!s.ma_sken || !s.dostupna;
+      this._("neniSken").hidden = maCo || !!s.sken || !s.dostupna;
       this._("vstupRadek").hidden = s.vstup == null;
       this._("vstup").checked = !!s.vstup?.zapnuto;
     });
@@ -458,6 +473,62 @@ class ElcatPanel extends HTMLElement {
         `<button class="ovl radka" data-hz="${Number(x.hz)}" data-am="${x.am ? 1 : ""}"><b>${this._mhz(x.hz)}</b><span>${x.am ? "AM" : "FM"}</span><span>${x.hz === hraje ? t.praveHraje : this._cas(x.cas)}</span><em>${t.poslouchej}</em></button>`).join("")
         || `<div class="nic">${t.nicSlyseno}</div>`;
     });
+  }
+
+  // ——— Co skenovat ———
+  _maVyber() { const v = this._vyber; return !!v && (v.pasma.length > 0 || !!this._vlastniRozsah()); }
+  _vlastniRozsah() { const v = this._vyber; return v?.od > 0 && v?.do > v?.od ? [v.od, v.do] : null; }
+
+  _ukazVyber(s, bezi) {
+    const t = this._t, sk = s.sken;
+    this._("vyberSekce").hidden = !sk;
+    this._("vyrazeneSekce").hidden = !sk?.vyrazene?.length;
+    if (!sk) { this._vyber = null; return; }
+    // Platí, co hlásí krabička; rozdělaná volba uživatele se ale nepřepisuje.
+    if (!this._vyber || !this._vyberMuj) {
+      const v = sk.vyber;
+      this._vyber = { pasma: [...(v?.pasma || [])], od: v?.odHz || null, do: v?.doHz || null, hledat: v?.hledat ?? true };
+    }
+    const v = this._vyber, r = this._vlastniRozsah(), nazvy = sk.pasma.filter((p) => v.pasma.includes(p.id)).map((p) => p.nazev);
+    if (r) nazvy.push(`${this._des(r[0] / 1e6)}–${this._des(r[1] / 1e6)} MHz`);
+    this._text("vyberNazev", nazvy.length ? nazvy.join(", ") : t.jakoElcat);
+    this._seznam("pasma", [sk.pasma, v.pasma, !!r, s.ma_sken], () => {
+      this._("pasma").innerHTML = `<button class="ovl cip${nazvy.length ? "" : " vybrana"}" aria-pressed="${!nazvy.length}" data-pasmo="">${t.jakoElcat}</button>` +
+        sk.pasma.map((p) => {
+          const on = v.pasma.includes(p.id);
+          return `<button class="ovl cip${on ? " vybrana" : ""}" aria-pressed="${on}" data-pasmo="${esc(p.id)}">${esc(p.nazev)}${p.kanalu ? `<small>${p.kanalu}</small>` : ""}</button>`;
+        }).join("");
+    });
+    const ma = this.shadowRoot.activeElement;
+    for (const k of ["od", "do"]) {
+      const el = this._("rozsah_" + k);
+      if (ma !== el && !this._vyberMuj) el.value = v[k] ? String(v[k] / 1e6).replace(".", this._carka) : "";
+    }
+    this._("hledatNove").checked = v.hledat;
+    this._("hledatNove").disabled = !!this._zamek || !nazvy.length;
+    this._seznam("vyrazene", sk.vyrazene, () => {
+      this._text("vyrazeneNadpis", t.vyrazene.replace("{n}", sk.vyrazene.length));
+      this._("vyrazene").innerHTML = sk.vyrazene.map((hz) => `<button class="ovl radka" data-hz="${Number(hz)}"><b>${this._mhz(hz)}</b><span></span><span></span><em>${t.vratit}</em></button>`).join("");
+    });
+  }
+
+  // Změna výběru: běžící sken ji po chvíli převezme sám, jinak platí od příštího spuštění.
+  _zmenVyber(zmena) {
+    Object.assign(this._vyber, zmena);
+    this._vyberMuj = true;
+    this._ukazSken(this._stav);
+    clearTimeout(this._vyberCas);
+    if (this._stav.cinnost === "skenuje") this._vyberCas = setTimeout(() => { if (this._stav?.cinnost === "skenuje") this._spustSken(); }, 1500);
+  }
+
+  async _spustSken() {
+    const v = this._vyber, r = v && this._vlastniRozsah();
+    clearTimeout(this._vyberCas);
+    const ok = this._maVyber()
+      ? await this._povelSkeneru("sken_vyber", { pasma: v.pasma, hledat: v.hledat, ...(r ? { od: r[0], do: r[1] } : {}) })
+      : await this._povelSkeneru("pokracuj");
+    // Krabička potvrdí výběr zprávou; do té doby se drží rozdělaná volba, ať nepřeskočí zpět.
+    if (ok) this._vyberCas = setTimeout(() => { this._vyberMuj = false; }, 2000);
   }
 
   // ——— Stupnice ———
@@ -485,9 +556,13 @@ class ElcatPanel extends HTMLElement {
     const hz = s.hz || this._posledniHz || s.slyseno?.[0]?.hz;
     if (!hz) return null;
     const druh = s.druh || (this._("druh").value);
+    // Při skenu vybraného pásma ukazuje stupnice celé pásmo, pokud se do ní rozumně vejde.
+    const vyb = s.cinnost === "skenuje" && s.sken?.vyber;
+    const usek = vyb && [...s.sken.pasma.filter((p) => vyb.pasma.includes(p.id)).flatMap((p) => p.useky), ...(vyb.odHz && vyb.doHz ? [[vyb.odHz, vyb.doHz]] : [])]
+      .filter(([a, b]) => hz >= a && hz <= b && b - a <= 80e6).sort((a, b) => a[1] - a[0] - (b[1] - b[0]))[0];
     const fm = hz >= 87.5e6 && hz <= 108e6, od = fm ? 87.5e6 : Math.floor(hz / 2e6) * 2e6;
     return {
-      od, do: fm ? 108e6 : od + 2e6, body: (s.slyseno || []).map((x) => x.hz), jehla: s.hz,
+      od: usek ? usek[0] : od, do: usek ? usek[1] : fm ? 108e6 : od + 2e6, body: (s.slyseno || []).map((x) => x.hz), jehla: s.hz,
       nalad: (f) => { const k = fm ? 100e3 : +this._("krokS").value; this._poslouchej(Math.round(Math.round(f / k) * k), fm ? "WFM" : druh); },
     };
   }
@@ -768,6 +843,11 @@ class ElcatPanel extends HTMLElement {
         #slyseno { margin-top: 4px; max-height: 440px; overflow-y: auto; }
         .radka { width: 100%; min-height: 44px; padding: 0 4px; display: grid; grid-template-columns: auto auto 1fr auto; gap: 12px; align-items: center; text-align: left; border-top: 1px solid var(--cara); }
         .radka:first-child { border-top: 0; } .radka b { font-weight: 500; font-size: 16px; } .radka span { color: var(--tlum); font-size: 14px; } .radka em { font-style: normal; color: var(--primary-color); font-size: 14px; }
+        .obsah details.vyber { background: var(--dno); border-radius: 9px; margin-top: 12px; } .vyber summary { min-height: 44px; padding: 8px 14px; } .vyber summary span { min-width: 0; overflow-wrap: anywhere; } .vyber summary b { color: var(--primary-text-color); font-weight: 500; }
+        .vyber .uvnitr { padding: 0 14px 14px; } .cipy { display: flex; flex-wrap: wrap; gap: 8px; max-height: 300px; overflow-y: auto; padding: 2px; }
+        .obsah button.cip:not(.dlazdice) { min-height: 40px; padding: 0 12px; display: flex; align-items: center; gap: 8px; } .cip small { color: var(--tlum); font-size: 13px; }
+        .obsah button.cip.vybrana:not(.dlazdice) { background: color-mix(in srgb, var(--primary-color) 22%, var(--plocha)); box-shadow: inset 0 0 0 2px var(--primary-color); font-weight: 500; }
+        .rozsah { margin-top: 12px; color: var(--tlum); flex-wrap: wrap; } .rozsah input { width: 104px; color: var(--primary-text-color); } .obsah #vyrazene .radka { padding: 0 4px; }
         .podnadpis { margin: 18px 0 4px; } .volba { display: flex; gap: 10px; align-items: center; min-height: 44px; margin-top: 8px; cursor: pointer; }
         input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--primary-color); flex: none; }
         .signal { display: grid; grid-template-columns: auto minmax(0, 1fr) 62px; gap: 12px; align-items: center; margin-bottom: 14px; color: var(--tlum); font-size: 14px; }
@@ -802,6 +882,7 @@ class ElcatPanel extends HTMLElement {
         :host(.uzka) .prouzek { flex-wrap: wrap; padding: 4px 6px 0; } :host(.uzka) .stavZamku { order: -1; flex: 0 0 100%; text-align: left; padding: 6px 10px 0; }
         :host(.uzka) #dlazdice { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); } :host(.uzka) .dlazdice { padding: 0 11px; font-size: 14px; }
         :host(.uzka) .rada { flex-wrap: wrap; } :host(.uzka) #skenovat { flex: 1 0 100%; } :host(.uzka) .tri { flex: 1 1 0; } :host(.uzka) h1 { display: none; } :host(.uzka) #zarizeni { flex: 1; margin: 0; } :host(.uzka) #zarizeni button { flex: 1; }
+        :host(.uzka) .rozsah span { flex: 1 0 100%; } :host(.uzka) .rozsah input { flex: 1; min-width: 0; }
         :host(.uzka) #formKmit { flex: 1 0 100%; flex-wrap: nowrap; }
         @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
       </style>
@@ -815,6 +896,7 @@ class ElcatPanel extends HTMLElement {
     const t = this._t, sk = this._skener;
     this._("prazdno").hidden = true;
     this._cil = null; this._kresleny = undefined; this._klice = {}; this._karty = {}; this._stav = null; this._klicStupnice = null; this._posledniHz = null;
+    clearTimeout(this._vyberCas); this._vyber = null; this._vyberMuj = false; this._nelze = null;
     this._blok = undefined; this._blokHral = undefined; this._cekaSid = null; this._aktivni = null;
     this._poslech.prerusovany = sk; this._poslech.napred = 0.6;
     const main = this.shadowRoot.querySelector("main"), zal = sk ? ["dab", "ladeni", "sken"] : ["ladeni", "sstv", "aprs"];
@@ -958,10 +1040,17 @@ class ElcatPanel extends HTMLElement {
     this._("o_sken").innerHTML = `
       <div class="rada"><button class="hl" id="skenovat" disabled>${t.skenovat}</button><button class="tri" id="podrz" disabled>${t.podrzet}</button><button class="tri" id="preskoc" disabled>${t.preskocit}</button><button class="tri" id="vyrad" title="${t.vyraditPopis}" disabled>${t.vyradit}</button>
         <span id="skenStav" class="vpravoText"></span></div>
+      <details id="vyberSekce" class="vyber" hidden><summary><span>${t.coSken}: <b id="vyberNazev"></b></span></summary><div class="uvnitr">
+        <div id="pasma" class="cipy"></div>
+        <div class="rada rozsah"><span>${t.vlastniRozsah}</span><input class="ovl" id="rozsah_od" inputmode="decimal" autocomplete="off" placeholder="${t.od}" aria-label="${t.vlastniRozsah}, ${t.od}"><input class="ovl" id="rozsah_do" inputmode="decimal" autocomplete="off" placeholder="${t.doo}" aria-label="${t.vlastniRozsah}, ${t.doo}"></div>
+        <label class="volba"><input type="checkbox" id="hledatNove"> ${t.hledatNove}</label>
+        <p class="popis">${t.vyberPopis}</p>
+      </div></details>
       <div class="rada"><button class="ovl" id="samostatne" hidden>${t.samostatne}</button></div>
       <p class="popis" id="neniSken" hidden>${t.nenisken}</p>
       <label class="volba" id="vstupRadek" hidden><input type="checkbox" class="ovl" id="vstup"> ${t.vstup}</label>
-      <h2 class="podnadpis">${t.slyseno}</h2><div id="slyseno"></div>`;
+      <h2 class="podnadpis">${t.slyseno}</h2><div id="slyseno"></div>
+      <details id="vyrazeneSekce" class="vyber" hidden><summary id="vyrazeneNadpis"></summary><div class="uvnitr"><div id="vyrazene"></div></div></details>`;
 
     this._("blok").onchange = () => this._vyberBlok(this._("blok").value, false);
     this._("dabHledej").onclick = () => this._povelSkeneru("dab_hledej");
@@ -974,7 +1063,20 @@ class ElcatPanel extends HTMLElement {
       if (!(await (hrajeTu ? this._povelSkeneru("dab_stanice", { sid }) : this._povelSkeneru("dab_nalad", { blok: this._blok, sid })))) this._cekaSid = null;
     };
 
-    this._("skenovat").onclick = () => this._povelSkeneru(this._stav?.cinnost === "skenuje" ? "zastav" : "pokracuj");
+    this._("skenovat").onclick = () => { if (this._stav?.cinnost === "skenuje") { clearTimeout(this._vyberCas); this._povelSkeneru("zastav"); } else this._spustSken(); };
+    this._("pasma").onclick = (e) => {
+      const id = e.target.closest("[data-pasmo]")?.dataset.pasmo;
+      if (id == null) return;
+      if (!id) { this._("rozsah_od").value = this._("rozsah_do").value = ""; this._zmenVyber({ pasma: [], od: null, do: null }); return; }
+      const p = this._vyber.pasma;
+      this._zmenVyber({ pasma: p.includes(id) ? p.filter((x) => x !== id) : [...p, id] });
+    };
+    for (const k of ["od", "do"]) this._("rozsah_" + k).oninput = () => {
+      const x = parseFloat(this._("rozsah_" + k).value.replace(/\s/g, "").replace(",", "."));
+      this._zmenVyber({ [k]: isFinite(x) ? Math.round(x * 1e6) : null });
+    };
+    this._("hledatNove").onchange = () => this._zmenVyber({ hledat: this._("hledatNove").checked });
+    this._("vyrazene").onclick = (e) => { const r = e.target.closest("[data-hz]"); if (r) this._povelSkeneru("vrat", { hz: +r.dataset.hz }); };
     this._("samostatne").onclick = () => this._povelSkeneru("samostatne");
     this._("podrz").onclick = () => this._povelSkeneru(this._stav?.podrzeno ? "pust" : "podrz");
     this._("preskoc").onclick = () => this._povelSkeneru("preskoc");

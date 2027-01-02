@@ -26,6 +26,7 @@ class FalesnaKrabicka:
         self.prijato: list[dict] = []
         self.prihlaseni = 0
         self.poctiva = True
+        self.pasma: dict | None = None    # umí výběr skenu (od 0.4.6)
         self._spojeni: set[web.WebSocketResponse] = set()
         self._sul = os.urandom(16)
         self._klic = hashlib.pbkdf2_hmac("sha256", HESLO.encode(), self._sul, _ITERACI)
@@ -75,6 +76,8 @@ class FalesnaKrabicka:
         self.prihlaseni += 1
         await ws.send_json({"t": "vitej", "dukaz": self._dukaz("skener" if self.poctiva else "nekdo", nonce, jeho)})
         await ws.send_json(self.stav)
+        if self.pasma:
+            await ws.send_json({"t": "pasma", **self.pasma})
         self._spojeni.add(ws)
         try:
             async for z in ws:

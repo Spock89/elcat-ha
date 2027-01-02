@@ -42,10 +42,12 @@ POSLECH = ["FM", "FM-N", "AM", "WFM", "USB", "LSB", "CW"]
 # Povely stránky → povely krabičky.
 POVELY = {
     "pokracuj": "skenuj", "samostatne": "samostatne", "zastav": "zastav", "podrz": "podrz", "pust": "pust",
-    "preskoc": "preskoc", "vyrad": "vyrad", "poslech": "poslech", "dab_hledej": "dab_hledej",
+    "preskoc": "preskoc", "vyrad": "vyrad", "vrat": "vrat", "poslech": "poslech", "dab_hledej": "dab_hledej",
     "dab_spust": "dab_spust", "dab_stanice": "dab_stanice",
     # Zapnutí vstupování skenu do hrajícího rádia; umí to jen krabička, která ve stavu posílá „vstup“.
     "vstup": "vstup",
+    # Sken vybraných pásem nebo rozsahu (krabička od 0.4.6, která posílá zprávu „pasma“).
+    "sken_vyber": "skenuj",
 }
 STAVY = ["skenuje", "posloucha", "dekoduje", "klid"]
 # Druh poslechu v adrese pro Music Assistant → druh pro krabičku.
@@ -78,6 +80,10 @@ class SkenerKoordinator(DataUpdateCoordinator[None]):
         self._ladi: asyncio.Task[None] | None = None
         self._slyseno: deque[dict[str, Any]] = deque(maxlen=30)
         self._zpravy: deque[dict[str, Any]] = deque(maxlen=50)
+        # Co jde skenovat: pásma, poslední výběr a vyřazené kanály; None = krabička to neumí.
+        self._pasma: dict[str, Any] | None = None
+        # Poslední odmítnutý povel; číslo roste, aby stránka poznala nový.
+        self._nelze: dict[str, Any] = {"cislo": 0, "duvod": None}
 
     # ——— Spojení ———
 
@@ -126,6 +132,7 @@ class SkenerKoordinator(DataUpdateCoordinator[None]):
     async def _odpoj(self) -> None:
         spojeni, self._spojeni = self._spojeni, None
         self.stav = {}
+        self._pasma = None
         self._zmena()
         if spojeni is not None:
             await spojeni.zavri()
@@ -182,6 +189,10 @@ class SkenerKoordinator(DataUpdateCoordinator[None]):
                 "cas": datetime.fromtimestamp(d["cas"], UTC).isoformat(), "hz": d.get("hz"),
                 "druh": d.get("druh"), "komu": d.get("komu"), "text": d.get("text"),
             })
+        elif typ == "pasma":
+            self._pasma = {k: d.get(k) for k in ("pasma", "vyber", "vyrazene")}
+        elif typ == "nelze":
+            self._nelze = {"cislo": self._nelze["cislo"] + 1, "duvod": d.get("duvod")}
         else:
             return
         self._zmena()
@@ -253,6 +264,7 @@ class SkenerKoordinator(DataUpdateCoordinator[None]):
             "podrzeno": bool(s.get("podrzeno")), "kanalu": s.get("kanalu"), "kolo_ms": s.get("koloMs"),
             "nad_sumem": s.get("nadSumem"), "ctcss": s.get("ctcss"), "hlaska": s.get("hlaska"),
             "rds": s.get("rds"), "dab": s.get("dab"), "dab_znam": self._dab_stanice, "vstup": s.get("vstup"),
+            "sken": self._pasma, "nelze": self._nelze,
             "dab_hledani": hledani and {k: hledani.get(k) for k in ("bezi", "hotovo", "celkem", "prave", "hlaska")},
             "dodavka": self.zvuk.dodavka, "odbery": [o.prehled() for o in self.zvuk.odbery], "ma": self._pro_ma(), "multiplexy": self._multiplexy, "slyseno": list(self._slyseno), "zpravy": list(self._zpravy),
         }

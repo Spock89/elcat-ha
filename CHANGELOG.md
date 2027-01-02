@@ -1,5 +1,10 @@
 # Změny
 
+## 0.9.0
+
+- **Výběr, co se má skenovat** (záložka Sken): pásma podle ELCATu, vlastní rozsah, nebo obojí dohromady, a zapnutí či vypnutí hledání nových kanálů. Běžící sken změnu převezme sám. Potřebuje krabičku 0.4.6; se starší stránka výběr neukáže.
+- Vyřazené kanály jde vrátit zpět.
+
 ## 0.8.1
 
 - Reproduktor a Music Assistant: po delším tichu (hledání stanic DAB+, přeladění) se náskok zvuku nabere znovu celý. Dosud se pokračovalo s poloviční zásobou a zvuk byl přerušovaný.
