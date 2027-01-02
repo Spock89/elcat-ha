@@ -1,5 +1,9 @@
 # Změny
 
+## 0.7.3
+
+- „Hrát na“ a adresy pro Music Assistant: přehrávač dostane na začátku několik vteřin skutečného zvuku naráz (skener 6 s, rádio 3 s), jako u internetového rádia, a dál zvuk tak, jak přichází. Dosud šel zvuk jen tempem hraní, takže přehrávač neměl žádnou zásobu a každé zakolísání bylo slyšet jako výpadek. Zvuk začne o ten náskok později.
+
 ## 0.7.2
 
 - Skener na reproduktoru: hrát se začne až s pětivteřinovou zásobou (DAB+ chodí po dlouhých dávkách), takže opožděná dávka už není slyšet jako díra. Zvuk je o to později.

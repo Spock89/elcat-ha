@@ -77,8 +77,8 @@ class Odber:
         return {
             "kdo": self.kdo, "adresa": self.adresa, "od": self.od, "do": self.do,
             "s": round(((self.do or time.time()) - self.od), 1),
-            "zvuku_s": round(p.kroku * Proud.KROK_S, 1) if p else 0,
-            "ticha_s": round(p.ticha * Proud.KROK_S, 1) if p else 0,
+            "zvuku_s": round(p.poslano_s, 1) if p else 0,
+            "ticha_s": round(p.ticha_s, 1) if p else 0,
             "der": p.der if p else 0, "zdrzeni_s": round(self.zdrzeni_s, 1),
         }
 
@@ -223,30 +223,37 @@ def wav_hlavicka(nazev: str, kmitocet: int = ZVUK_KMITOCET, kanalu: int = 1) -> 
 
 
 class Proud:
-    """Souvislý proud pro přehrávač: pevný formát, mezery doplněné tichem.
+    """Proud pro přehrávač: pevný formát a náskok jako u internetového rádia.
 
-    Bere se z něj podle hodin (`vydej` jednou za `KROK_S`), takže kousky, které
-    přijdou naráz, zpoždění natrvalo nezvětší — dohrají se do nejbližšího ticha.
+    Přehrávač (a Music Assistant před ním) si drží zásobu zvuku a z ní hraje. Kdyby
+    dostával zvuk jen tempem hraní, zásobu by nikdy neměl a každé zakolísání by bylo
+    slyšet. Proto se nejdřív nabere `naskok_s` skutečného zvuku (mezitím jde ticho
+    tempem hraní, aby spojení žilo) a ten se pošle naráz. Potom jde zvuk tak, jak
+    přichází — i po dávkách. Ticho se doplňuje, jen když zdroj mlčí tak dlouho, že
+    by přehrávači zásoba klesla pod polovinu náskoku (skener mezi hovory, přeladění).
     """
 
     KROK_S = 0.04
-    # Kolik zvuku nabrat, než se po mezeře začne hrát, a jak dlouho na něj čekat.
-    _ZASOBA_S = 0.2
-    _CEKAT_S = 0.3
-    _NEJVIC_S = 10
+    # Jak dlouho bez nových dat čekat na plný náskok, než se začne s tím, co je.
+    _CEKAT_S = 3.0
+    # O kolik smí zásoba přehrávače přerůst náskok, než se starý zvuk zahodí.
+    _NAVIC_S = 6.0
 
-    def __init__(self, kmitocet: int, kanalu: int, zasoba_s: float = _ZASOBA_S, cekat_s: float = _CEKAT_S) -> None:
+    def __init__(self, kmitocet: int, kanalu: int, naskok_s: float) -> None:
         self.kmitocet, self.kanalu = kmitocet, kanalu
-        self._zasoba_s, self._cekat_s = zasoba_s, cekat_s
+        self._naskok_s = naskok_s
         self._bajtu_s = kmitocet * kanalu * 2
-        self._krok = round(kmitocet * self.KROK_S) * kanalu * 2
+        self._ramec = kanalu * 2
         self._zasobnik = bytearray()
-        self._hraje = False
-        self._ceka_s = 0.0
         self._zbytek = 0.0    # zaokrouhlení při převodu vzorkování
-        # Pro přehled na stránce: kolik kroků vyšlo a kolik z nich bylo ticho z nouze (zvuk nebyl).
-        self.kroku = 0
-        self.ticha = 0
+        self._ted: float | None = None       # čas posledního `vydej`
+        self._od_dat_s = 0.0                 # jak dlouho nic nepřišlo
+        self._zacatek: float | None = None   # kdy odešel náskok (None = ještě se nabírá)
+        self._napred_s = 0.0                 # kolik zvuku má přehrávač navíc proti hodinám
+        self._mlci = False
+        # Pro přehled na stránce.
+        self.poslano_s = 0.0
+        self.ticha_s = 0.0
         self.der = 0
 
     def _preved(self, kus: Kus) -> bytes:
@@ -270,22 +277,44 @@ class Proud:
 
     def dej(self, kus: Kus) -> None:
         self._zasobnik += self._preved(kus)
-        if (navic := len(self._zasobnik) - self._NEJVIC_S * self._bajtu_s) > 0:
-            del self._zasobnik[: navic - navic % (2 * self.kanalu)]
-        self._ceka_s = 0.0
+        self._od_dat_s = 0.0
 
-    def vydej(self) -> bytes:
-        if not self._hraje and self._zasobnik:
-            self._ceka_s += self.KROK_S
-            self._hraje = len(self._zasobnik) >= self._zasoba_s * self._bajtu_s or self._ceka_s > self._cekat_s
-        self.kroku += 1
-        if not self._hraje:
-            self.ticha += 1
-            return bytes(self._krok)
-        out = bytes(self._zasobnik[: self._krok])
-        del self._zasobnik[: self._krok]
-        if len(out) < self._krok:
-            self._hraje, self._ceka_s = False, 0.0
-            self.der += 1
-            out += bytes(self._krok - len(out))
+    def _ticho(self, doba_s: float) -> bytes:
+        n = int(doba_s * self.kmitocet) * self._ramec
+        self.ticha_s += n / self._bajtu_s
+        return bytes(n)
+
+    def vydej(self, ted: float) -> bytes:
+        """Co teď poslat přehrávači; `ted` je čas smyčky. Volá se jednou za `KROK_S`."""
+        uplynulo = min(1.0, ted - self._ted) if self._ted is not None else self.KROK_S
+        self._ted = ted
+        self._od_dat_s += uplynulo
+        if self._zacatek is None:
+            mam_s = len(self._zasobnik) / self._bajtu_s
+            if mam_s < self._naskok_s and not (mam_s and self._od_dat_s > self._CEKAT_S):
+                out = self._ticho(uplynulo)
+                self.poslano_s += len(out) / self._bajtu_s
+                return out
+            self._zacatek = ted
+            self._napred_s = 0.0
+        else:
+            self._napred_s -= uplynulo
+        out = bytes(self._zasobnik)
+        self._zasobnik.clear()
+        self._napred_s += len(out) / self._bajtu_s
+        if (navic := self._napred_s - self._naskok_s - self._NAVIC_S) > 0:
+            # Zdroj dodal víc, než se stihne přehrát: zahodit nejstarší, ať zpoždění neroste.
+            n = min(len(out), int(navic * self.kmitocet) * self._ramec)
+            out = out[n:]
+            self._napred_s -= n / self._bajtu_s
+        if (chybi := self._naskok_s / 2 - self._napred_s) > 0:
+            if not self._mlci and not out:
+                self.der += 1
+            self._mlci = True
+            ticho = self._ticho(chybi)
+            self._napred_s += len(ticho) / self._bajtu_s
+            out += ticho
+        elif out:
+            self._mlci = False
+        self.poslano_s += len(out) / self._bajtu_s
         return out

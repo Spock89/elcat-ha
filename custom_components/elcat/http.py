@@ -25,11 +25,10 @@ from .skener import SkenerKoordinator
 from .symboly import async_ikona
 from .zvuk import Odber, Proud, wav_hlavicka
 
-# Kolik ticha dostane přehrávač hned na začátku; o tolik pak hraje později.
+# Kolik skutečného zvuku dostane přehrávač naráz na začátku (o tolik pak hraje později). Skener
+# vydává zvuk po dávkách — DAB+ i přes dvě vteřiny naráz a pak chvíli nic — proto má náskok větší.
 _NASKOK_S = 3
-# Skener pro reproduktory: kolik zvuku nabrat, než se začne hrát, a jak dlouho na něj nejvýš čekat.
-_ZASOBA_SKENERU_S = 5
-_CEKAT_SKENERU_S = 3
+_NASKOK_SKENERU_S = 6
 
 _JMENO_OBRAZKU = re.compile(r"^[A-Za-z0-9_\-.]+\.png$")
 
@@ -224,9 +223,7 @@ async def _proud(request: web.Request, k: ElcatKoordinator | SkenerKoordinator, 
     )
     await odpoved.prepare(request)
     # Skener střídá formáty (hlas ze skenu, rozhlas, DAB+), stanice má jeden.
-    # Skener vydává zvuk po dávkách (DAB+ i přes dvě vteřiny naráz, mezi nimi nic): hrát se začne
-    # až s několikavteřinovou zásobou, jinak by každá opožděná dávka byla slyšet jako díra.
-    proud = Proud(48_000, 2, _ZASOBA_SKENERU_S, _CEKAT_SKENERU_S) if k.zvuk.prerusovany else Proud(ZVUK_KMITOCET, 1)
+    proud = Proud(48_000, 2, _NASKOK_SKENERU_S) if k.zvuk.prerusovany else Proud(ZVUK_KMITOCET, 1, _NASKOK_S)
     p = k.zvuk.pridej()
     smycka = asyncio.get_running_loop()
     odber = Odber(request.headers.get("User-Agent", "?")[:60], request.remote or "?")
@@ -234,15 +231,14 @@ async def _proud(request: web.Request, k: ElcatKoordinator | SkenerKoordinator, 
     k.zvuk.odbery.append(odber)
     try:
         await odpoved.write(wav_hlavicka(nazev, proud.kmitocet, proud.kanalu))
-        # Náskok: přehrávač tak má zásobu a kolísání sítě ani dodávky z krabičky neslyší jako výpadky.
-        await odpoved.write(bytes(int(_NASKOK_S * proud.kmitocet) * proud.kanalu * 2))
         dalsi = smycka.time()
         while True:
             for kus in p.hned():
                 if kus is None:
                     return odpoved
                 proud.dej(kus)
-            await odpoved.write(proud.vydej())
+            if data := proud.vydej(smycka.time()):
+                await odpoved.write(data)
             odber.zdrzeni_s = max(odber.zdrzeni_s, smycka.time() - dalsi)
             dalsi = max(dalsi + Proud.KROK_S, smycka.time() - 1)
             await asyncio.sleep(max(0, dalsi - smycka.time()))

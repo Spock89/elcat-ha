@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import random
 from datetime import timedelta
 import struct
 
@@ -182,12 +183,48 @@ async def test_zvuk(hass: HomeAssistant, krabicka, zaznam, hass_client) -> None:
 
 
 def test_proud() -> None:
-    p = Proud(48_000, 2)
-    assert p.vydej() == bytes(7680)
-    p.dej(Kus(struct.pack("<2400h", *([1000] * 2400)), 24_000, 1))    # 0,1 s: nejdřív se čeká na zásobu
-    assert not any(p.vydej())
-    vydano = b"".join(p.vydej() for _ in range(20))
-    assert vydano.count(struct.pack("<hh", 1000, 1000)) == 4800    # nic se neztratilo ani nepřibylo
+    """Nejdřív ticho tempem hraní, pak náskok skutečného zvuku naráz, pak zvuk, jak přichází."""
+    p = Proud(48_000, 2, 1.0)
+    assert p.vydej(0.0) == bytes(7680)
+    kus = Kus(struct.pack("<2400h", *([1000] * 2400)), 24_000, 1)    # 0,1 s
+    for _ in range(9):
+        p.dej(kus)
+    assert not any(p.vydej(0.04))    # 0,9 s ještě nestačí
+    p.dej(kus)
+    vydano = p.vydej(0.08)
+    assert vydano.count(struct.pack("<hh", 1000, 1000)) == 48_000 and len(vydano) == 192_000    # celý náskok, nic navíc
+    assert p.vydej(0.12) == b""      # zdroj mlčí krátce: přehrávač má z čeho hrát
+    p.dej(kus)
+    assert len(p.vydej(0.16)) == 19_200
+
+
+def test_proud_po_davkach() -> None:
+    """DAB+: dávky po 2,4 s, nepravidelně. Po náskoku už nejde žádné ticho a přehrávači zásoba nedojde."""
+    nahoda = random.Random(1)
+    p = Proud(48_000, 2, 6.0)
+    davka = Kus(bytes([1, 0] * 230_400), 48_000, 2)    # 2,4 s
+    prijde = {max(0, round((i * 2.4 + nahoda.uniform(-0.8, 0.8)) / 0.04)) for i in range(120)}
+    ticho_po_startu = 0.0
+    nejmin = 99.0
+    for krok in range(7000):
+        if krok in prijde:
+            p.dej(davka)
+        pred = p.ticha_s
+        p.vydej(krok * 0.04)
+        if p._zacatek is not None:
+            ticho_po_startu += p.ticha_s - pred
+            nejmin = min(nejmin, p._napred_s)
+    assert ticho_po_startu == 0 and p.der == 0
+    assert nejmin > 1.5    # tolik má přehrávač v nejhorší chvíli navíc
+
+
+def test_proud_pri_mlceni() -> None:
+    """Zdroj zmlkne (sken mezi hovory): ticho drží přehrávači polovinu náskoku, spojení nevyhladoví."""
+    p = Proud(48_000, 2, 2.0)
+    p.dej(Kus(bytes([1, 0] * 192_000), 48_000, 2))    # 2 s
+    assert len(p.vydej(0.0)) == 384_000
+    celkem = sum(len(p.vydej(0.04 * i)) for i in range(1, 251)) / 192_000    # 10 s mlčení
+    assert 8.9 < celkem < 9.1 and p.der == 1
 
 
 def test_adpcm() -> None:
