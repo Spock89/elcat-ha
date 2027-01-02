@@ -218,6 +218,24 @@ def test_proud_po_davkach() -> None:
     assert nejmin > 1.5    # tolik má přehrávač v nejhorší chvíli navíc
 
 
+def test_proud_pri_zdrzeni() -> None:
+    """Přehrávač odebírá po dávkách a zápis přitom stojí: nic se nesmí ztratit."""
+    p = Proud(48_000, 2, 6.0)
+    kus = Kus(bytes([1, 0] * 19_200), 48_000, 2)    # 0,2 s
+    t = posledni = dodano = poslano = 0.0
+    while t < 300:
+        while dodano <= t:
+            p.dej(kus)
+            dodano += 0.2
+        poslano += len(p.vydej(t)) / 192_000
+        if t - posledni >= 4:
+            t = posledni = t + 2.7
+        else:
+            t += 0.04
+    assert p.zahozeno_s == 0 and p.der == 0
+    assert abs(poslano - p.ticha_s - dodano) < 0.3
+
+
 def test_proud_pri_mlceni() -> None:
     """Zdroj zmlkne (sken mezi hovory): ticho drží přehrávači polovinu náskoku, spojení nevyhladoví."""
     p = Proud(48_000, 2, 2.0)

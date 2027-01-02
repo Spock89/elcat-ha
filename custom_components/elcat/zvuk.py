@@ -79,6 +79,7 @@ class Odber:
             "s": round(((self.do or time.time()) - self.od), 1),
             "zvuku_s": round(p.poslano_s, 1) if p else 0,
             "ticha_s": round(p.ticha_s, 1) if p else 0,
+            "zahozeno_s": round(p.zahozeno_s, 1) if p else 0,
             "der": p.der if p else 0, "zdrzeni_s": round(self.zdrzeni_s, 1),
         }
 
@@ -254,6 +255,7 @@ class Proud:
         # Pro přehled na stránce.
         self.poslano_s = 0.0
         self.ticha_s = 0.0
+        self.zahozeno_s = 0.0
         self.der = 0
 
     def _preved(self, kus: Kus) -> bytes:
@@ -286,7 +288,8 @@ class Proud:
 
     def vydej(self, ted: float) -> bytes:
         """Co teď poslat přehrávači; `ted` je čas smyčky. Volá se jednou za `KROK_S`."""
-        uplynulo = min(1.0, ted - self._ted) if self._ted is not None else self.KROK_S
+        # Skutečně uplynulý čas, i když zápis přehrávači chvíli stál: ten mezitím hrál ze své zásoby.
+        uplynulo = ted - self._ted if self._ted is not None else self.KROK_S
         self._ted = ted
         self._od_dat_s += uplynulo
         if self._zacatek is None:
@@ -307,6 +310,7 @@ class Proud:
             n = min(len(out), int(navic * self.kmitocet) * self._ramec)
             out = out[n:]
             self._napred_s -= n / self._bajtu_s
+            self.zahozeno_s += n / self._bajtu_s
         if (chybi := self._naskok_s / 2 - self._napred_s) > 0:
             if not self._mlci and not out:
                 self.der += 1

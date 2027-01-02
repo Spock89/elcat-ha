@@ -1,5 +1,10 @@
 # Změny
 
+## 0.7.4
+
+- „Hrát na“ a adresy pro Music Assistant: když přehrávač odebíral zvuk po dávkách a přenos mezitím déle než vteřinu stál, integrace špatně počítala čas a asi po půl minutě začala kousky zvuku zahazovat. Opraveno.
+- Přehled pod „Hrát na“ ukazuje i zahozený zvuk.
+
 ## 0.7.3
 
 - „Hrát na“ a adresy pro Music Assistant: přehrávač dostane na začátku několik vteřin skutečného zvuku naráz (skener 6 s, rádio 3 s), jako u internetového rádia, a dál zvuk tak, jak přichází. Dosud šel zvuk jen tempem hraní, takže přehrávač neměl žádnou zásobu a každé zakolísání bylo slyšet jako výpadek. Zvuk začne o ten náskok později.
