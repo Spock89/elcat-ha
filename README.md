@@ -33,23 +33,23 @@ u rádia) v Home Assistantu.
 
 ## Stránka ELCAT
 
-V postranním panelu přibude **ELCAT** (pro všechny stanice jedna stránka):
+V postranním panelu přibude **ELCAT**. Nahoře se přepíná mezi rádiem a skenerem:
 
-- **Rádio** – kmitočet, druhý VFO, mód, S-metr, napájení, vysílání.
-- **Ladění** – po krocích, zadáním kmitočtu nebo kolečkem myši nad číslicí; mód, VFO A/B
-  a výkon. **Ovládat jde, jen když ke stanici není přihlášený žádný ELCAT** a rádio
-  nevysílá – stránka vždy píše, proč je ovládání zamčené. Povely smí posílat jen správce HA.
-- **Poslech** – přímo v prohlížeči, i přes internet (zvuk jde přes Home Assistant),
-  nebo na vybraném přehrávači, třeba z Music Assistantu. Na přehrávači zvuk začne
-  po několika sekundách a zůstává zpožděný; na ladění podle sluchu je poslech v prohlížeči.
-- **APRS a SSTV** – stejná karta jako níže.
+- **Displej** – co hraje (název stanice a vysílaný text, jinak kmitočet), mód a stupnice.
+  Klepnutím na stupnici se naladí kmitočet, u DAB+ multiplex.
+- **Rádio** – ladění po krocích, zadáním kmitočtu nebo kolečkem myši nad číslicí; mód, VFO A/B
+  a výkon. V dalších záložkách **SSTV a APRS** (stejná karta jako níže).
+- **Skener, DAB+** – stanice jako dlaždice; známou stanici spustí jedno klepnutí.
+- **Skener, Ladění** – kmitočet a druh (FM, AM, WFM, USB, LSB, CW).
+- **Skener, Sken** – skenovat a zastavit, podržet, přeskočit a vyřadit kanál, naposledy slyšené
+  kanály. Skenuje se naposledy zadaný sken z ELCATu; nový rozsah se zadává v ELCATu.
+- **Přehrávač** – hraje v prohlížeči, i přes internet (zvuk jde přes Home Assistant), nebo na
+  vybraném reproduktoru, třeba z Music Assistantu. Na reproduktoru zvuk začne po několika
+  sekundách a zůstává zpožděný; na ladění podle sluchu je poslech v prohlížeči.
+- **Zprávy** z pagerů a CW.
 
-Skener má na stránce vlastní záložku:
-
-- **Skenování** – co hraje, skenovat a zastavit, podržet, přeskočit a vyřadit kanál.
-  Skenuje se naposledy zadaný sken z ELCATu; nový rozsah se zadává v ELCATu.
-- **Ruční poslech** – kmitočet a druh (FM, AM, WFM, USB, LSB, CW), **DAB+** s hledáním multiplexů.
-- **Naposledy slyšeno** (klepnutím se kanál naladí) a **zprávy** z pagerů a CW.
+**Ovládat jde, jen když k zařízení není přihlášený žádný ELCAT** (a rádio nevysílá) – stránka
+vždy píše, proč je ovládání zamčené. Povely smí posílat jen správce HA.
 
 Co se na skeneru odsud naladí, na něm zůstane i po zavření stránky, dokud se nedá *Skenovat*.
 

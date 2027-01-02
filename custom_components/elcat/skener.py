@@ -25,6 +25,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
 from .const import DOMAIN
 from .krabicka import KrabickaChyba, KrabickaKlient, KrabickaSpatneHeslo, Spojeni
+from .ma import POLOZKA
 from .radio import RadioZamceno
 from .zvuk import ZvukSkeneru
 
@@ -43,6 +44,8 @@ POVELY = {
     "pokracuj": "skenuj", "samostatne": "samostatne", "zastav": "zastav", "podrz": "podrz", "pust": "pust",
     "preskoc": "preskoc", "vyrad": "vyrad", "poslech": "poslech", "dab_hledej": "dab_hledej",
     "dab_spust": "dab_spust", "dab_stanice": "dab_stanice",
+    # Zapnutí vstupování skenu do hrajícího rádia; umí to jen krabička, která ve stavu posílá „vstup“.
+    "vstup": "vstup",
 }
 STAVY = ["skenuje", "posloucha", "dekoduje", "klid"]
 # Druh poslechu v adrese pro Music Assistant → druh pro krabičku.
@@ -161,6 +164,9 @@ class SkenerKoordinator(DataUpdateCoordinator[None]):
         if typ == "stav":
             if d.get("cinnost") == "skenuje" and (hz := d.get("hz")) and hz != self.stav.get("hz"):
                 self._slysel(hz, d.get("druh") == "am")
+            # Zachyceno na druhém přijímači, zatímco hraje rádio.
+            if (v := d.get("vstup") or {}) and (hz := v.get("hz")) and hz != (self.stav.get("vstup") or {}).get("hz"):
+                self._slysel(hz, v.get("druh") == "am")
             hledani = d.get("dabHledani") or {}
             if hledani.get("nalezene") and not hledani.get("bezi") and hledani["nalezene"] != self._multiplexy:
                 self._multiplexy = hledani["nalezene"]
@@ -246,7 +252,7 @@ class SkenerKoordinator(DataUpdateCoordinator[None]):
             "hz": s.get("hz"), "druh": (s.get("druh") or "").upper() or None,
             "podrzeno": bool(s.get("podrzeno")), "kanalu": s.get("kanalu"), "kolo_ms": s.get("koloMs"),
             "nad_sumem": s.get("nadSumem"), "ctcss": s.get("ctcss"), "hlaska": s.get("hlaska"),
-            "rds": s.get("rds"), "dab": s.get("dab"),
+            "rds": s.get("rds"), "dab": s.get("dab"), "dab_znam": self._dab_stanice, "vstup": s.get("vstup"),
             "dab_hledani": hledani and {k: hledani.get(k) for k in ("bezi", "hotovo", "celkem", "prave", "hlaska")},
             "dodavka": self.zvuk.dodavka, "odbery": [o.prehled() for o in self.zvuk.odbery], "ma": self._pro_ma(), "multiplexy": self._multiplexy, "slyseno": list(self._slyseno), "zpravy": list(self._zpravy),
         }
@@ -338,6 +344,14 @@ class SkenerKoordinator(DataUpdateCoordinator[None]):
             _LOGGER.debug("Music Assistant: neladí se (%s), hraje, co běží", err.duvod)
         except TimeoutError:
             _LOGGER.debug("Music Assistant: stanice %s v bloku %s se neobjevila", polozka["sid"], polozka["blok"])
+
+    @callback
+    def nalad_dab(self, blok: str, sid: str) -> None:
+        """Stanice DAB+ jedním povelem, i když multiplex ještě neběží."""
+        if duvod := self.zamek:
+            raise RadioZamceno(duvod)
+        if co := POLOZKA.match(f"dab_{blok}_{sid}"):
+            self.nalad_pro_ma(co)
 
     # ——— Povely ———
 

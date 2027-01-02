@@ -127,6 +127,32 @@ async def test_povely(hass: HomeAssistant, krabicka, zaznam, hass_ws_client) -> 
     ]
 
 
+async def test_dab_jednim_klepnutim(hass: HomeAssistant, krabicka, zaznam, hass_ws_client) -> None:
+    """Stanice z multiplexu, který zrovna neběží: integrace ho spustí a stanici zvolí sama."""
+    ws = await hass_ws_client(hass)
+    assert (await _povel(ws, zaznam, "dab_nalad", blok="12C", sid="2301"))["success"]
+    await _az(lambda: {"t": "povel", "akce": "dab_spust", "blok": "12C"} in krabicka.prijato)
+    await krabicka.zmen(cinnost="posloucha", dab={"blok": "12C", "nazev": "ČRo", "stanice": [{"sid": "2301", "nazev": "Vltava"}]})
+    await _az(lambda: {"t": "povel", "akce": "dab_stanice", "sid": "2301"} in krabicka.prijato)
+    assert zaznam.runtime_data._pro_stranku()["dab_znam"] == {"12C": [{"sid": "2301", "nazev": "Vltava"}]}
+    await krabicka.zmen(elcatu=1)
+    await _az(lambda: zaznam.runtime_data.elcatu == 1)
+    assert (await _povel(ws, zaznam, "dab_nalad", blok="12C", sid="2301"))["error"]["code"] == "zamek_elcat"
+
+
+async def test_sken_do_radia(hass: HomeAssistant, krabicka, zaznam, hass_ws_client) -> None:
+    """Krabička hlásí, co sken na druhém přijímači pustil do hrajícího rádia."""
+    k = zaznam.runtime_data
+    assert k._pro_stranku()["vstup"] is None    # dnešní krabička to neumí a stránka volbu neukáže
+    ws = await hass_ws_client(hass)
+    assert (await _povel(ws, zaznam, "vstup", zapnuto=True))["success"]
+    await _az(lambda: {"t": "povel", "akce": "vstup", "zapnuto": True} in krabicka.prijato)
+    await krabicka.zmen(cinnost="posloucha", hz=94_600_000, druh="wfm", vstup={"zapnuto": True, "hz": 145_500_000, "druh": "fm"})
+    await _az(lambda: (k._pro_stranku()["vstup"] or {}).get("hz") == 145_500_000)
+    s = k._pro_stranku()
+    assert s["hz"] == 94_600_000 and s["slyseno"][0]["hz"] == 145_500_000
+
+
 async def test_zamek(hass: HomeAssistant, krabicka, zaznam, hass_ws_client) -> None:
     await krabicka.zmen(elcatu=1)
     await _az(lambda: zaznam.runtime_data.elcatu == 1)

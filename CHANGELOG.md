@@ -1,5 +1,13 @@
 # Změny
 
+## 0.8.0
+
+- **Nová podoba stránky ELCAT.** Nahoře displej s tím, co hraje (název stanice a vysílaný text, jinak kmitočet), pod ním stupnice; klepnutím na ni se naladí kmitočet, u DAB+ multiplex. Ovládání je v záložkách: skener má DAB+, Ladění a Sken, rádio Ladění, SSTV a APRS.
+- **Stanice DAB+ jako dlaždice.** Známou stanici spustí jedno klepnutí, i když multiplex zrovna neběží.
+- **Jeden přehrávač:** hraje buď tady v prohlížeči, nebo na zvoleném reproduktoru, s jedním tlačítkem a jednou hlasitostí. Změnou místa se zvuk přesune. Na mobilu zůstává přehrávač dole na obrazovce.
+- Adresy pro Music Assistant a podrobnosti o zvuku jsou sbalené.
+- Příprava na vstupování skenu do hrajícího rádia; volba se objeví, až to bude umět program krabičky.
+
 ## 0.7.4
 
 - „Hrát na“ a adresy pro Music Assistant: když přehrávač odebíral zvuk po dávkách a přenos mezitím déle než vteřinu stál, integrace špatně počítala čas a asi po půl minutě začala kousky zvuku zahazovat. Opraveno.

@@ -148,11 +148,12 @@ async def ws_povel(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
     {
         vol.Required("type"): "elcat/skener/povel",
         vol.Required("entry_id"): str,
-        vol.Required("akce"): vol.In(list(POVELY)),
+        vol.Required("akce"): vol.In([*POVELY, "dab_nalad"]),
         vol.Optional("hz"): vol.All(vol.Coerce(float), vol.Range(min=100_000, max=6_000_000_000)),
         vol.Optional("druh"): vol.In(POSLECH),
         vol.Optional("blok"): vol.Match(r"^(1[0-3]|[5-9])[A-F]$"),
         vol.Optional("sid"): vol.All(str, vol.Length(min=1, max=16)),
+        vol.Optional("zapnuto"): bool,
     }
 )
 @websocket_api.require_admin
@@ -162,14 +163,18 @@ async def ws_skener_povel(hass: HomeAssistant, connection: websocket_api.ActiveC
     if (k := _koordinator(hass, connection, msg, SkenerKoordinator)) is None:
         return
     akce = msg["akce"]
-    potreba = {"poslech": ("hz", "druh"), "dab_spust": ("blok",), "dab_stanice": ("sid",)}.get(akce, ())
+    potreba = {"poslech": ("hz", "druh"), "dab_spust": ("blok",), "dab_stanice": ("sid",),
+               "dab_nalad": ("blok", "sid"), "vstup": ("zapnuto",)}.get(akce, ())
     if any(p not in msg for p in potreba):
         connection.send_error(msg["id"], websocket_api.ERR_INVALID_FORMAT, "Neúplný povel")
         return
     # „vyrad“ bere kmitočet kanálu, který právě hraje.
     udaje = {p: msg[p] for p in (*potreba, *(("hz",) if akce == "vyrad" else ())) if p in msg}
     try:
-        await k.povel(akce, **udaje)
+        if akce == "dab_nalad":
+            k.nalad_dab(**udaje)
+        else:
+            await k.povel(akce, **udaje)
     except RadioZamceno as err:
         connection.send_error(msg["id"], f"zamek_{err.duvod}", err.duvod)
     else:
